@@ -707,7 +707,7 @@ function endGrab(pid, s) { const g = grabs[pid][s]; if (!g) return; grabs[pid][s
 function distToObj(p, o) {
   const k = K[o.kind]; o.mesh.updateMatrixWorld(); tv3.copy(p); o.mesh.worldToLocal(tv3);
   if (k.s === 'sph') return tv3.length() - k.r;
-  const h = k.s === 'box' ? k.h : [k.r, k.hh, k.r];
+  const h = k.h || [k.r, k.hh, k.r];
   const qx = Math.abs(tv3.x) - h[0], qy = Math.abs(tv3.y) - h[1], qz = Math.abs(tv3.z) - h[2];
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0);
 }
