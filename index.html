@@ -27,7 +27,7 @@
 </head>
 <body>
 <div id="menu" class="ov"><div class="card">
-  <h1>Proving Grounds</h1>
+  <h1>Proving Grounds</h1><div style="color:#9aa4af;font-size:14px;margin-top:-2px">v11</div>
   <p>A VR physics sandbox for two. Explore the neighborhood, drive jeeps, grab snacks at the gas station, and fight.</p>
   <button class="pri" id="bSolo">Play solo</button>
   <button class="sec" id="bHost">Host a private room</button>
@@ -583,7 +583,7 @@ function addObj(kind, pos, quat, owner, id) {
   o.mesh.userData.oid = o.id;
   o.mesh.position.copy(pos); o.mesh.quaternion.copy(quat); scene.add(o.mesh);
   if (kind === 'car') {
-    o.car = { wheels: [0, 1, 2, 3].map(makeWheelMesh), wt: [0, 1, 2, 3].map(() => ({ p: new V3(), q: new Q() })), seats: { d: null, p: null }, steer: 0, vehicle: null };
+    o.car = { wheels: [0, 1, 2, 3].map(makeWheelMesh), wt: [0, 1, 2, 3].map(() => ({ p: new V3(), q: new Q() })), seats: { d: null, p: null }, steer: 0, vehicle: null, eSign: -1, sSign: 1, eCal: false, sCal: false, eT: 0, sT: 0 };
     if (isHost()) { o.car.vehicle = makeVehicle(pos, quat); o.body = o.car.vehicle.chassisBody; }
   } else if (isHost()) {
     const k = K[kind];
@@ -689,7 +689,7 @@ function setFrozen(o, f) {
   showFrozen(o);
 }
 function deleteObj(o) { if (!o || o.kind === 'wball' || o.kind === 'seesaw') return; removeObj(o); }
-function startGrab(pid, s, o, snap) {
+function startGrab(pid, s, o, snap, pull) {
   if (o && o.frozen) setFrozen(o, false);
   if (!o || o.static || o.car || !o.body) return;
   const hp = handPose(pid, s); if (!hp) return;
@@ -701,6 +701,7 @@ function startGrab(pid, s, o, snap) {
   for (const p of ['h', 'g']) for (const x of ['l', 'r']) { const g = grabs[p][x]; if (g && (g.b || g.o.body) === body) grabs[p][x] = null; }
   if (snap && K[o.kind].s === 'wpn') { grabs[pid][s] = { o, b: body, ...weaponHold(o.kind) }; return; }
   const inv = hp.q.clone().invert();
+  if (pull) { grabs[pid][s] = { o, b: body, op: new V3(0, 0, -0.14), oq: inv.clone().multiply(new Q(body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w)) }; return; }
   grabs[pid][s] = { o, b: body, op: new V3(body.position.x, body.position.y, body.position.z).sub(hp.p).applyQuaternion(inv), oq: inv.clone().multiply(new Q(body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w)) };
 }
 function endGrab(pid, s) { const g = grabs[pid][s]; if (!g) return; grabs[pid][s] = null; g.o.relBy = pid; g.o.relT = simT; const body = g.b || g.o.body; if (body) body.velocity.scale(1.25, body.velocity); }
@@ -711,6 +712,17 @@ function distToObj(p, o) {
   const qx = Math.abs(tv3.x) - h[0], qy = Math.abs(tv3.y) - h[1], qz = Math.abs(tv3.z) - h[2];
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0);
 }
+function pullTarget(s) {
+  const h = handOf(s); h.getWorldPosition(_hp); h.getWorldQuaternion(tq); _hd.set(0, 0, -1).applyQuaternion(tq);
+  let best = null, ba = 0.21;
+  for (const o of objs) {
+    if (o.static || o.car) continue;
+    _ho.copy(o.mesh.position).sub(_hp); const d = _ho.length(); if (d < 0.25 || d > 5) continue;
+    const ang = Math.acos(THREE.MathUtils.clamp(_ho.dot(_hd) / d, -1, 1)); if (ang < ba) { ba = ang; best = o; }
+  }
+  return best;
+}
+const _hp = new V3(), _hd = new V3(), _ho = new V3();
 function nearestGrabbable(p) {
   let best = null, bd = 0.2;
   for (const o of objs) { if (o.static || o.car) continue; const d = distToObj(p, o); if (d < bd) { bd = d; best = o; } }
@@ -728,18 +740,24 @@ for (const pid of ['h', 'g']) for (const s of ['l', 'r']) {
 const carInput = { h: null, g: null };
 const seatOf = pid => { for (const o of objs) if (o.car) { if (o.car.seats.d === pid) return { o, seat: 'd' }; if (o.car.seats.p === pid) return { o, seat: 'p' }; } return null; };
 function driveCar(o) {
-  const v = o.car.vehicle, ch = v.chassisBody, inp = o.car.seats.d ? carInput[o.car.seats.d] : null;
-  const fwd = ch.quaternion.vmult(new CANNON.Vec3(0, 0, 1)); const speed = ch.velocity.dot(fwd);
+  const c = o.car, v = c.vehicle, ch = v.chassisBody, inp = c.seats.d ? carInput[c.seats.d] : null;
+  const fwd = ch.quaternion.vmult(new CANNON.Vec3(0, 0, 1)); const speed = ch.velocity.dot(fwd);   // + = moving toward the jeep's nose
   const gas = inp ? inp.g : 0, brk = inp ? inp.b : 0, st = inp ? inp.s : 0;
+  // self-check: the first real push of the gas tells us which engine direction moves the jeep nose-first
+  if (!c.eCal && gas > 0.3) { c.eT += FIX; if (c.eT > 0.4 && Math.abs(speed) > 0.7) { if (speed < 0) c.eSign = -c.eSign; c.eCal = true; } }
+  // self-check for steering: stick left must turn the jeep left (positive yaw rate while driving forward)
+  if (!c.sCal && speed > 2 && Math.abs(st) > 0.5) {
+    c.sT += FIX; const yr = ch.angularVelocity.dot(ch.quaternion.vmult(new CANNON.Vec3(0, 1, 0)));
+    if (c.sT > 0.35 && Math.abs(yr) > 0.12) { if (Math.sign(yr) !== Math.sign(st)) c.sSign = -c.sSign; c.sCal = true; }
+  }
   const maxSt = 0.55 / (1 + Math.abs(speed) * 0.06);
-  o.car.steer += (st * maxSt - o.car.steer) * 0.15;
-  v.setSteeringValue(o.car.steer, 0); v.setSteeringValue(o.car.steer, 1);
+  c.steer += (st * maxSt * c.sSign - c.steer) * 0.15;
+  v.setSteeringValue(c.steer, 0); v.setSteeringValue(c.steer, 1);
   let force = 0, brake = 0;
-  if (gas > 0.05 && speed < 28) force = gas * 900;
-  if (brk > 0.05) { if (speed > 0.8) brake = brk * 350; else force = -brk * 600; }
-  if (gas <= 0.05 && brk <= 0.05) brake = 6;
-  v.applyEngineForce(force, 2); v.applyEngineForce(force, 3);
-  for (let i = 0; i < 4; i++) v.setBrake(brake, i);
+  if (gas > 0.05 && speed < 28) force = gas * 1100;
+  if (brk > 0.05) { if (speed > 0.8) brake = brk * 350; else if (speed > -10) force = -brk * 700; }
+  if (gas <= 0.05 && brk <= 0.05) brake = 8;
+  for (let i = 0; i < 4; i++) { v.applyEngineForce(i >= 2 ? force * c.eSign : 0, i); v.setBrake(brake, i); }
 }
 function uprightCar(o) {
   const ch = o.body; const f = ch.quaternion.vmult(new CANNON.Vec3(0, 0, 1)); const yaw = Math.atan2(f.x, f.z);
@@ -1252,7 +1270,7 @@ let tool = 'hands', lastTool = 'spawn', menuOpen = false, beaming = false, trigH
 function setTool(t) { if (t !== 'hands') lastTool = t; tool = t; }
 const itemLab = k => MLAB[k] || K[k].lab;
 function drawWrist(inCar) {
-  const st = role === 'solo' ? 'Solo' : role === 'host' ? (conn && conn.open ? 'Partner connected' : 'Room ' + roomCode + ' · waiting') : 'Connected to host';
+  const st = 'v11 · ' + (role === 'solo' ? 'Solo' : role === 'host' ? (conn && conn.open ? 'Partner connected' : 'Room ' + roomCode + ' · waiting') : 'Connected to host');
   const line1 = inCar ? `Jeep · ${Math.round(mySpeed * 3.6)} km/h` : tool === 'hands' ? 'Hands' : tool === 'spawn' ? 'Spawn: ' + itemLab(MENU[sel]) : 'Tool: ' + TLAB[tool];
   const me = myId(), them = me === 'h' ? 'g' : 'h', hpLine = `HP ${Math.round(php[me].hp)} · KOs: you ${kos[me]}` + (role === 'solo' ? '' : `, partner ${kos[them]}`);
   const key = [line1, moon, st, !!inCar, beaming, hpLine].join('|'); if (key === wristKey) return; wristKey = key;
@@ -1266,7 +1284,7 @@ function drawWrist(inCar) {
   ctx.fillStyle = '#9aa4af'; ctx.font = '500 24px system-ui,sans-serif';
   const L = inCar ? ['R trigger gas · L trigger brake/reverse', 'Left stick steer · A get out']
     : beaming ? ['Right stick up/down: push or pull', 'Let go of trigger to drop or throw']
-    : tool === 'hands' ? ['Grip or trigger: pick up · Y menu', 'Click R stick: tools · A jeep · B undo']
+    : tool === 'hands' ? ['Grip/trigger: pick up · point + grip: pull', 'Y menu · Click R stick: tools · A jeep']
     : ['R trigger use tool · Grip grab · Y menu', 'Click R stick: back to hands · A jeep'];
   ctx.fillText(L[0], 26, 200); ctx.fillText(L[1], 26, 238);
   tex.needsUpdate = true;
@@ -1300,7 +1318,7 @@ function drawMenu() {
   const { ctx, c, tex } = menuMesh.userData; ctx.clearRect(0, 0, c.width, c.height);
   ctx.beginPath(); ctx.roundRect(4, 4, c.width - 8, c.height - 8, 30); ctx.fillStyle = 'rgba(22,26,31,0.95)'; ctx.fill();
   ctx.strokeStyle = '#39414b'; ctx.lineWidth = 3; ctx.stroke();
-  ctx.textBaseline = 'middle'; ctx.fillStyle = '#f2c230'; ctx.font = '800 44px system-ui,sans-serif'; ctx.fillText('Spawn menu', 28, 52);
+  ctx.textBaseline = 'middle'; ctx.fillStyle = '#f2c230'; ctx.font = '800 44px system-ui,sans-serif'; ctx.fillText('Spawn menu', 28, 52); ctx.fillStyle = '#6b7480'; ctx.font = '500 24px system-ui,sans-serif'; ctx.fillText('v11', 290, 56);
   ctx.fillStyle = '#9aa4af'; ctx.font = '500 26px system-ui,sans-serif'; ctx.textAlign = 'right'; ctx.fillText('Point and pull the trigger', c.width - 28, 52); ctx.textAlign = 'left';
   MB.forEach((b, i) => {
     const on = b.on(), hov = i === menuHover;
@@ -1357,8 +1375,9 @@ function spawnAt(point, normal) {
   if (off !== undefined) p.addScaledVector(normal.y > 0.5 ? UP : normal, off + 0.02);
   if (isHost()) spawnKind(kind, p, yaw, 'h'); else send({ t: 'spawn', k: kind, p: [p.x, p.y, p.z], y: yaw });
 }
-function makeGuestHold(s, o, snap) {
+function makeGuestHold(s, o, snap, pull) {
   if (snap && K[o.kind].s === 'wpn') { guestHold[s] = { o, ...weaponHold(o.kind) }; return; }
+  if (pull) { const h = handOf(s); h.getWorldQuaternion(tq); guestHold[s] = { o, op: new V3(0, 0, -0.14), oq: tq.clone().invert().multiply(o.mesh.quaternion) }; return; }
   const h = handOf(s); h.getWorldPosition(tv); h.getWorldQuaternion(tq); const inv = tq.clone().invert();
   guestHold[s] = { o, op: o.mesh.position.clone().sub(tv).applyQuaternion(inv), oq: inv.clone().multiply(o.mesh.quaternion) };
 }
@@ -1400,9 +1419,11 @@ function walk(x, y, dt) {
   rig.position.addScaledVector(tv, -y * 3 * dt).add(tv2.set(-tv.z, 0, tv.x).multiplyScalar(x * 3 * dt));
 }
 function grabPress(s) {
-  const h = handOf(s); h.getWorldPosition(tv); const o = nearestGrabbable(tv); h.userData.closed = true; if (!o) return;
-  haptic(s, 0.4);
-  if (isHost()) startGrab('h', s, o, true); else { send({ t: 'grab', s, id: o.id }); makeGuestHold(s, o, true); }
+  const h = handOf(s); h.getWorldPosition(tv); let o = nearestGrabbable(tv), pull = false; h.userData.closed = true;
+  if (!o && renderer.xr.isPresenting) { o = pullTarget(s); pull = !!o; }
+  if (!o) return;
+  haptic(s, pull ? 0.6 : 0.4);
+  if (isHost()) startGrab('h', s, o, true, pull); else { send({ t: 'grab', s, id: o.id, pull: pull ? 1 : 0 }); makeGuestHold(s, o, true, pull); }
 }
 function grabRelease(s) { handOf(s).userData.closed = false; if (isHost()) endGrab('h', s); else { send({ t: 'rel', s }); guestHold[s] = null; } }
 function carButton() { closeMenu(); camera.getWorldPosition(tv); if (isHost()) enterOrExit('h', tv.clone()); else send({ t: 'enter' }); }
@@ -1535,7 +1556,7 @@ function onData(m) {
   if (m.t === 'msg') { setBanner(String(m.x).slice(0, 60), 2); return; }
   if (m.t === 'ev') { if (!isHost() && m.ev && typeof m.ev === 'object') handleEv(m.ev); return; }
   if (isHost()) {
-    if (m.t === 'grab') { const o = idMap.get(m.id); const hp = handPose('g', m.s); if (o && hp && o.mesh.position.distanceTo(hp.p) < (m.beam ? 85 : 2.5) && (m.s === 'l' || m.s === 'r')) startGrab('g', m.s, o, !m.beam); }
+    if (m.t === 'grab') { const o = idMap.get(m.id); const hp = handPose('g', m.s); if (o && hp && o.mesh.position.distanceTo(hp.p) < (m.beam ? 85 : m.pull ? 7 : 2.5) && (m.s === 'l' || m.s === 'r')) startGrab('g', m.s, o, !m.beam, !!m.pull); }
     else if (m.t === 'tool') { const o = idMap.get(m.id); if (o) { if (m.a === 'freeze') setFrozen(o, !o.frozen); else if (m.a === 'del') deleteObj(o); } }
     else if (m.t === 'bd') { const g = grabs.g.r; if (g) g.op.setLength(THREE.MathUtils.clamp(g.op.length() + THREE.MathUtils.clamp(+m.d || 0, -1, 1), 0.3, 40)); }
     else if (m.t === 'clear') clearMine('g');
@@ -1714,7 +1735,8 @@ renderer.setAnimationLoop(() => {
     for (const s of ['l', 'r']) {
       const h = handOf(s), u = h.userData; h.getWorldPosition(tv);
       const near = !u.closed && !ride && nearestGrabbable(tv);
-      u.ringM.color.setHex(u.closed ? 0xffffff : near ? 0xf2c230 : u.accent); u.palm.scale.z = u.closed ? 0.8 : 1.15;
+      const canPull = !u.closed && !near && !ride && xr && pullTarget(s);
+      u.ringM.color.setHex(u.closed ? 0xffffff : near ? 0xf2c230 : canPull ? 0x4fd8ff : u.accent); u.palm.scale.z = u.closed ? 0.8 : 1.15;
     }
     netTick(dt, ride); drawWrist(!!ride);
   }
