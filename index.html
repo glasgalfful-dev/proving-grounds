@@ -41,7 +41,7 @@
   <button class="pri" id="vrbtn">Enter VR</button>
   <button class="ghost" id="deskbtn">Test on this screen</button>
 </div></div>
-<div id="help">Screen test: WASD move (Shift sprint) · right-drag look · left-click use tool · M spawn menu · 1-4 tools · wheel push/pull beam · Z undo · E jeep · G gravity</div>
+<div id="help">Screen test: WASD move (Shift sprint) · right-drag look · left-click pick up / use tool · M spawn menu · 1-5 tools (1 = hands) · wheel push/pull beam · Z undo · E jeep · G gravity</div>
 
 <script type="module">
 import * as THREE from 'three';
@@ -198,6 +198,7 @@ for (const xc of SX) for (const z of [-40, -24, 24, 40]) for (const s of [-1, 1]
 
 // ---------- houses: walk in through the front door ----------
 const roofGeo = new THREE.ConeGeometry(1, 1, 4, 1).rotateY(Math.PI / 4);
+const POI = [];
 function house(cx, cz, face, si, ri) {
   const W = 10, D = 8, H = 3, t = 0.2, wall = SIDING[si % SIDING.length];
   const B = (x0, x1, y0, y1, a, b, mat, o) => { const z0 = cz + face * a, z1 = cz + face * b; return box(cx + x0, cx + x1, y0, y1, Math.min(z0, z1), Math.max(z0, z1), mat, o); };
@@ -227,6 +228,7 @@ function house(cx, cz, face, si, ri) {
   for (const sx of [-1, 1]) B(sx * 6 - 0.3, sx * 6 + 0.3, 0, 0.9, -D / 2 - 3, D / 2 + yard - 0.5, N.hedge);
   B(-4.2, -4.1, 0, 1.0, D / 2 + yard - 0.6, D / 2 + yard - 0.5, N.mail); B(-4.35, -3.95, 1.0, 1.25, D / 2 + yard - 0.75, D / 2 + yard - 0.35, N.mail, { noPhys: true });
   tree(cx - 3, cz - face * (D / 2 + 2));
+  POI.push({ x: cx - 1.5, z: cz + face * 2 }, { x: cx + 1, z: cz - face * 2 });
 }
 [-56, -26, -14, 14, 26, 56].forEach((x, i) => house(x, 18, -1, i, i));
 [-56, -26, -14, 56].forEach((x, i) => house(x, -18, 1, i + 3, i + 1));
@@ -263,6 +265,7 @@ box(18, 28.5, 0, 0.2, -39.8, -39.1, N.fridge, { noBlock: true });
 for (const y of [0.7, 1.2, 1.7]) box(18, 28.5, y - 0.03, y, -39.8, -39.1, N.fridge, { noBlock: true });
 box(18, 28.5, 2.1, 2.2, -39.8, -39.1, N.fridge, { noBlock: true }); box(17.9, 18, 0, 2.2, -39.8, -39.1, N.fridge, { noBlock: true }); box(28.5, 28.6, 0, 2.2, -39.8, -39.1, N.fridge, { noBlock: true });
 walls2D.push({ x0: 17.9, x1: 28.6, z0: -39.8, z1: -39.1 });
+POI.push({ x: 21.25, z: -35 }, { x: 24.75, z: -35 }, { x: 15, z: -30 }, { x: 20, z: -22 });
 box(31, 31.2, 0, 5.2, -9.1, -8.9, M.metal);
 signMesh(3.6, 1.8, (x, w, h) => { x.fillStyle = '#c8261e'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = '900 96px system-ui,sans-serif'; x.fillText('FUEL STOP', w / 2, h * 0.5); x.font = '600 40px system-ui,sans-serif'; x.fillText('Food · Drinks · Snacks', w / 2, h * 0.8); }, new V3(31.1, 6.1, -9));
 signMesh(5.5, 0.6, (x, w, h) => { x.fillStyle = '#c8261e'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '800 40px system-ui,sans-serif'; x.fillText('MINI MART', w / 2, h / 2); }, new V3(20, 3.58, -27.42));
@@ -273,6 +276,94 @@ for (const [mat, geos] of bins) {
   const m = new THREE.Mesh(g, mat); m.castShadow = !mat.transparent; m.receiveShadow = true; scene.add(m); staticMeshes.push(m);
 }
 bins.clear();
+
+// ---------- NPC navigation: a 0.5 m walking grid of the whole map + A* path planning ----------
+const NW = 400, NH = 288, NCS = 0.5, NX0 = -100, NZ0 = -72, NCELLS = NW * NH;
+const navGrid = new Uint8Array(NCELLS), gS = new Float32Array(NCELLS), came = new Int32Array(NCELLS), seenS = new Uint32Array(NCELLS), doneS = new Uint32Array(NCELLS);
+let searchId = 0, pathBudget = 2;
+const cellOf = (x, z) => { const i = Math.floor((x - NX0) / NCS), j = Math.floor((z - NZ0) / NCS); return (i < 0 || j < 0 || i >= NW || j >= NH) ? -1 : j * NW + i; };
+const cellX = c => NX0 + (c % NW + 0.5) * NCS, cellZ = c => NZ0 + (((c / NW) | 0) + 0.5) * NCS;
+(function buildNav() {
+  const pad = 0.3;   // NPC half-width: a cell is blocked when its centre is this close to an obstacle
+  for (const w of walls2D) {
+    const i0 = Math.max(0, Math.ceil((w.x0 - pad - NX0) / NCS - 0.5)), i1 = Math.min(NW - 1, Math.floor((w.x1 + pad - NX0) / NCS - 0.5));
+    const j0 = Math.max(0, Math.ceil((w.z0 - pad - NZ0) / NCS - 0.5)), j1 = Math.min(NH - 1, Math.floor((w.z1 + pad - NZ0) / NCS - 0.5));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) navGrid[j * NW + i] = 1;
+  }
+})();
+function nearestFree(c) {
+  if (c < 0) return -1; if (!navGrid[c]) return c;
+  const ci = c % NW, cj = (c / NW) | 0;
+  for (let r = 1; r <= 12; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+    if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
+    const i = ci + di, j = cj + dj; if (i < 0 || j < 0 || i >= NW || j >= NH) continue;
+    if (!navGrid[j * NW + i]) return j * NW + i;
+  }
+  return -1;
+}
+function losClear(x1, z1, x2, z2) {
+  const n = Math.ceil(Math.hypot(x2 - x1, z2 - z1) / 0.25);
+  for (let k = 1; k < n; k++) { const t = k / n, c = cellOf(x1 + (x2 - x1) * t, z1 + (z2 - z1) * t); if (c < 0 || navGrid[c]) return false; }
+  return true;
+}
+const hF = [], hC = [];
+function hpush(f, c) { hF.push(f); hC.push(c); let i = hF.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (hF[p] <= hF[i]) break; [hF[p], hF[i]] = [hF[i], hF[p]]; [hC[p], hC[i]] = [hC[i], hC[p]]; i = p; } }
+function hpop() {
+  const top = hC[0], lf = hF.pop(), lc = hC.pop();
+  if (hF.length) { hF[0] = lf; hC[0] = lc; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < hF.length && hF[l] < hF[m]) m = l; if (r < hF.length && hF[r] < hF[m]) m = r; if (m === i) break; [hF[m], hF[i]] = [hF[i], hF[m]]; [hC[m], hC[i]] = [hC[i], hC[m]]; i = m; } }
+  return top;
+}
+const NB8 = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.4142], [1, -1, 1.4142], [-1, 1, 1.4142], [-1, -1, 1.4142]];
+function findPath(sx, sz, tx, tz) {
+  const s = nearestFree(cellOf(sx, sz)), t = nearestFree(cellOf(tx, tz)); if (s < 0 || t < 0) return null;
+  const id = ++searchId, ti = t % NW, tj = (t / NW) | 0; hF.length = 0; hC.length = 0;
+  const H = c => { const dx = Math.abs(c % NW - ti), dz = Math.abs(((c / NW) | 0) - tj); return dx + dz - 0.5858 * Math.min(dx, dz); };
+  seenS[s] = id; gS[s] = 0; came[s] = -1; hpush(H(s), s);
+  let it = 0, found = false;
+  while (hF.length && it++ < 40000) {
+    const c = hpop(); if (doneS[c] === id) continue; doneS[c] = id;
+    if (c === t) { found = true; break; }
+    const ci = c % NW, cj = (c / NW) | 0;
+    for (const [di, dj, cost] of NB8) {
+      const ni = ci + di, nj = cj + dj; if (ni < 0 || nj < 0 || ni >= NW || nj >= NH) continue;
+      const nc = nj * NW + ni; if (navGrid[nc] || doneS[nc] === id) continue;
+      if (di && dj && (navGrid[cj * NW + ni] || navGrid[nj * NW + ci])) continue;   // never cut corners
+      const g = gS[c] + cost;
+      if (seenS[nc] !== id || g < gS[nc]) { seenS[nc] = id; gS[nc] = g; came[nc] = c; hpush(g + H(nc), nc); }
+    }
+  }
+  if (!found) return null;
+  const cells = []; for (let c = t; c !== -1; c = came[c]) cells.push(c); cells.reverse();
+  const pts = []; let a = 0;   // keep only the corners: skip ahead while the straight line stays clear
+  while (a < cells.length - 1) {
+    let b = a + 1; const ax = cellX(cells[a]), az = cellZ(cells[a]);
+    while (b + 1 < cells.length && losClear(ax, az, cellX(cells[b + 1]), cellZ(cells[b + 1]))) b++;
+    pts.push({ x: cellX(cells[b]), z: cellZ(cells[b]) }); a = b;
+  }
+  return pts;
+}
+function freePoint(x, z) { const c = nearestFree(cellOf(x, z)); return c < 0 ? null : { x: cellX(c), z: cellZ(c) }; }
+// steer toward a goal: straight if nothing is in the way, otherwise along a planned path
+function navSteer(n, pos, goal, speed) {
+  let tx = goal.x, tz = goal.z;
+  n.losT = (n.losT || 0) - FIX;
+  if (n.losT <= 0) { n.los = losClear(pos.x, pos.z, goal.x, goal.z); n.losT = 0.25; }
+  if (n.los) n.path = null;
+  else {
+    n.replan = (n.replan || 0) - FIX;
+    const moved = n.pathGoal ? Math.hypot(n.pathGoal.x - goal.x, n.pathGoal.z - goal.z) : 99;
+    if ((!n.path || n.replan <= 0 || moved > 3) && pathBudget > 0) {
+      pathBudget--; n.path = findPath(pos.x, pos.z, goal.x, goal.z); n.pi = 0;
+      n.replan = 1.2 + Math.random() * 0.6; n.pathGoal = { x: goal.x, z: goal.z };
+    }
+    if (n.path && n.path.length) {
+      while (n.pi < n.path.length - 1 && Math.hypot(n.path[n.pi].x - pos.x, n.path[n.pi].z - pos.z) < 0.6) n.pi++;
+      tx = n.path[n.pi].x; tz = n.path[n.pi].z;
+    }
+  }
+  const dx = tx - pos.x, dz = tz - pos.z, d = Math.hypot(dx, dz) || 1;
+  return [dx / d * speed, dz / d * speed];
+}
 
 // keep players out of walls (simple circle-vs-box push in the ground plane)
 function collideWalls() {
@@ -621,7 +712,7 @@ function distToObj(p, o) {
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0);
 }
 function nearestGrabbable(p) {
-  let best = null, bd = 0.12;
+  let best = null, bd = 0.2;
   for (const o of objs) { if (o.static || o.car) continue; const d = distToObj(p, o); if (d < bd) { bd = d; best = o; } }
   return best;
 }
@@ -756,6 +847,7 @@ function tellBanner(pid, text) { if (pid === myId()) setBanner(text, 2); else se
 
 // ================= physics step (host) =================
 function preStep() {
+  pathBudget = 2;
   for (const pid of ['h', 'g']) for (const s of ['l', 'r']) {
     const gr = grabs[pid][s]; if (!gr) continue;
     const hp = handPose(pid, s); if (!hp || !idMap.has(gr.o.id)) { grabs[pid][s] = null; continue; }
@@ -774,7 +866,8 @@ function preStep() {
   }
   for (const pid of ['h', 'g']) for (const s of ['l', 'r']) {
     const hb = handBodies[pid + s], hp = handPose(pid, s);
-    const active = !!hp && !grabs[pid][s] && !seatOf(pid);
+    const hv = hp ? Math.hypot(hp.p.x - hb.position.x, hp.p.y - hb.position.y, hp.p.z - hb.position.z) / FIX : 0;
+    const active = !!hp && !grabs[pid][s] && !seatOf(pid) && hv > 2.2;
     hb.collisionResponse = active;
     if (!hp) { hb.position.set(0, -50, 0); hb.velocity.set(0, 0, 0); continue; }
     const dx = hp.p.x - hb.position.x, dy = hp.p.y - hb.position.y, dz = hp.p.z - hb.position.z;
@@ -901,28 +994,40 @@ function hurtNpc(o, amt, dir, by, clang) {
 const NB_LINES = [{ a: 'x', v: 7, lo: -90, hi: 90 }, { a: 'x', v: -7, lo: -90, hi: 90 }, ...SX.flatMap(c => [{ a: 'z', v: c + 7, lo: -52, hi: 52 }, { a: 'z', v: c - 7, lo: -52, hi: 52 }])];
 function linePoint(l, t) { return l.a === 'x' ? new V3(t, 0, l.v) : new V3(l.v, 0, t); }
 function pickGoal(n, p) {
-  if (n.line === undefined) { let best = 0, bd = 1e9; NB_LINES.forEach((l, i) => { const d = Math.abs((l.a === 'x' ? p.z : p.x) - l.v); if (d < bd) { bd = d; best = i; } }); n.line = best; }
-  if (n.nextLine !== undefined) { n.line = n.nextLine; n.nextLine = undefined; }
-  const l = NB_LINES[n.line], cur = l.a === 'x' ? p.x : p.z;
-  if (Math.random() < 0.35) {
-    const cross = NB_LINES.map((m, i) => [m, i]).filter(([m]) => m.a !== l.a && m.v >= l.lo && m.v <= l.hi && l.v >= m.lo && l.v <= m.hi);
-    if (cross.length) { const [m, i] = cross[(Math.random() * cross.length) | 0]; n.goal = linePoint(l, m.v); n.nextLine = i; return; }
+  if (Math.random() < 0.3 && POI.length) { const q = POI[(Math.random() * POI.length) | 0]; n.goal = freePoint(q.x, q.z); return; }
+  for (let i = 0; i < 8; i++) {
+    const l = NB_LINES[(Math.random() * NB_LINES.length) | 0], cur = l.a === 'x' ? p.x : p.z;
+    const q = linePoint(l, THREE.MathUtils.clamp(cur + (Math.random() * 2 - 1) * 35, l.lo, l.hi));
+    if (Math.hypot(q.x - p.x, q.z - p.z) > 45) continue;
+    n.goal = freePoint(q.x, q.z); if (n.goal) return;
   }
-  n.goal = linePoint(l, THREE.MathUtils.clamp(cur + (Math.random() * 2 - 1) * 25, l.lo, l.hi));
+  n.goal = freePoint(p.x + (Math.random() - 0.5) * 10, p.z + (Math.random() - 0.5) * 10);
 }
 function neighborStep(o) {
-  const n = o.npc, b = o.body; let vx = 0, vz = 0, want = n.yaw;
+  const n = o.npc, b = o.body, pos = b.position; let vx = 0, vz = 0, want = n.yaw, trying = false;
   if (n.stun > 0) n.stun -= FIX;
   else if (n.scared > 0) {
-    n.scared -= FIX; let near = null, bd = 1e9;
-    for (const pid of ['h', 'g']) if (alive(pid)) { const h = headPos[pid], d = Math.hypot(h.x - b.position.x, h.z - b.position.z); if (d < bd) { bd = d; near = h; } }
-    if (near) { const dx = b.position.x - near.x, dz = b.position.z - near.z, d = Math.hypot(dx, dz) || 1; vx = dx / d * 3.2; vz = dz / d * 3.2; want = Math.atan2(dx, dz); }
-    n.goal = null; n.line = undefined;
-  } else {
-    if (!n.goal || Math.hypot(n.goal.x - b.position.x, n.goal.z - b.position.z) < 0.6) pickGoal(n, b.position);
-    const dx = n.goal.x - b.position.x, dz = n.goal.z - b.position.z, d = Math.hypot(dx, dz) || 1;
-    vx = dx / d * 1.1; vz = dz / d * 1.1; want = Math.atan2(dx, dz);
-    if (Math.hypot(b.velocity.x, b.velocity.z) < 0.25) { n.stuck += FIX; if (n.stuck > 3) { n.stuck = 0; n.goal = null; n.line = undefined; n.yaw += Math.PI / 2; } } else n.stuck = 0;
+    n.scared -= FIX; n.fleeT = (n.fleeT || 0) - FIX;
+    if (!n.flee || n.fleeT <= 0) {
+      let near = null, bd = 1e9;
+      for (const pid of ['h', 'g']) if (alive(pid)) { const h = headPos[pid], d = Math.hypot(h.x - pos.x, h.z - pos.z); if (d < bd) { bd = d; near = h; } }
+      const ax = near ? pos.x - near.x : Math.random() - 0.5, az = near ? pos.z - near.z : Math.random() - 0.5, L = Math.hypot(ax, az) || 1;
+      n.flee = freePoint(pos.x + ax / L * 15, pos.z + az / L * 15) || { x: pos.x, z: pos.z }; n.fleeT = 2;
+    }
+    [vx, vz] = navSteer(n, pos, n.flee, 3.2); trying = true;
+    n.goal = null; n.idle = 0;
+  } else if (n.idle > 0) n.idle -= FIX;
+  else {
+    if (!n.goal) { pickGoal(n, pos); n.stuckN = 0; }
+    if (n.goal && Math.hypot(n.goal.x - pos.x, n.goal.z - pos.z) < 0.7) { n.goal = null; n.path = null; n.idle = 1.5 + Math.random() * 4; }
+    else if (n.goal) { [vx, vz] = navSteer(n, pos, n.goal, 1.1); trying = true; }
+  }
+  if (trying) {
+    want = Math.atan2(vx, vz);
+    if (Math.hypot(b.velocity.x, b.velocity.z) < 0.2) {
+      n.stuck = (n.stuck || 0) + FIX;
+      if (n.stuck > 2) { n.stuck = 0; n.path = null; n.replan = 0; n.los = false; n.losT = 0.5; if (++n.stuckN > 2) { n.goal = null; n.flee = null; } }
+    } else n.stuck = 0;
   }
   const da = ((want - n.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI; n.yaw += da * Math.min(1, FIX * 5);
   if (n.stun <= 0) { b.velocity.x = vx; b.velocity.z = vz; }
@@ -988,9 +1093,10 @@ function npcStep(o) {
   if (n.stun > 0) n.stun -= FIX;
   else if (tgt) {
     const h = headPos[tgt], dx = h.x - b.position.x, dz = h.z - b.position.z, d = bd || 1;
-    const want = Math.atan2(dx, dz); let da = ((want - n.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI; n.yaw += da * Math.min(1, FIX * 6);
-    if (d > 1.0) { vx = dx / d * 1.8; vz = dz / d * 1.8; }
-    else if (n.atk <= 0 && n.punchT <= 0) { n.punchT = 0.5; n.struck = false; n.atk = 1.3; }
+    let want = Math.atan2(dx, dz);
+    if (d > 1.0) { [vx, vz] = navSteer(n, b.position, h, 1.8); want = Math.atan2(vx, vz); }
+    else { n.path = null; if (n.atk <= 0 && n.punchT <= 0) { n.punchT = 0.5; n.struck = false; n.atk = 1.3; } }
+    const da = ((want - n.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI; n.yaw += da * Math.min(1, FIX * 6);
   }
   if (n.stun <= 0) { b.velocity.x = vx; b.velocity.z = vz; }
   n.spd = Math.hypot(b.velocity.x, b.velocity.z);
@@ -1139,14 +1245,15 @@ function setBanner(text, dur = 2.5) {
 }
 const wrist = panel(0.17, 0.106, 512, 320); wrist.position.set(0, 0.075, 0.06); wrist.rotation.x = -0.6; handL.add(wrist);
 let sel = 0, wristKey = '', mySpeed = 0;
-const TOOLS = ['spawn', 'beam', 'freeze', 'delete'];
-const TLAB = { spawn: 'Spawn', beam: 'Grab beam', freeze: 'Freeze', delete: 'Delete' };
-const TCOL = { spawn: 0xf2c230, beam: 0xa98bff, freeze: 0x4fd8ff, delete: 0xff5a4a };
-let tool = 'spawn', menuOpen = false, beaming = false;
+const TOOLS = ['hands', 'spawn', 'beam', 'freeze', 'delete'];
+const TLAB = { hands: 'Hands', spawn: 'Spawn', beam: 'Grab beam', freeze: 'Freeze', delete: 'Delete' };
+const TCOL = { hands: 0xe9edf1, spawn: 0xf2c230, beam: 0xa98bff, freeze: 0x4fd8ff, delete: 0xff5a4a };
+let tool = 'hands', lastTool = 'spawn', menuOpen = false, beaming = false, trigHold = { l: false, r: false };
+function setTool(t) { if (t !== 'hands') lastTool = t; tool = t; }
 const itemLab = k => MLAB[k] || K[k].lab;
 function drawWrist(inCar) {
   const st = role === 'solo' ? 'Solo' : role === 'host' ? (conn && conn.open ? 'Partner connected' : 'Room ' + roomCode + ' · waiting') : 'Connected to host';
-  const line1 = inCar ? `Jeep · ${Math.round(mySpeed * 3.6)} km/h` : tool === 'spawn' ? 'Spawn: ' + itemLab(MENU[sel]) : 'Tool: ' + TLAB[tool];
+  const line1 = inCar ? `Jeep · ${Math.round(mySpeed * 3.6)} km/h` : tool === 'hands' ? 'Hands' : tool === 'spawn' ? 'Spawn: ' + itemLab(MENU[sel]) : 'Tool: ' + TLAB[tool];
   const me = myId(), them = me === 'h' ? 'g' : 'h', hpLine = `HP ${Math.round(php[me].hp)} · KOs: you ${kos[me]}` + (role === 'solo' ? '' : `, partner ${kos[them]}`);
   const key = [line1, moon, st, !!inCar, beaming, hpLine].join('|'); if (key === wristKey) return; wristKey = key;
   const { ctx, c, tex } = wrist.userData; ctx.clearRect(0, 0, c.width, c.height);
@@ -1159,7 +1266,8 @@ function drawWrist(inCar) {
   ctx.fillStyle = '#9aa4af'; ctx.font = '500 24px system-ui,sans-serif';
   const L = inCar ? ['R trigger gas · L trigger brake/reverse', 'Left stick steer · A get out']
     : beaming ? ['Right stick up/down: push or pull', 'Let go of trigger to drop or throw']
-    : ['Y menu · R trigger use tool · Grip grab', 'Click L stick sprint · A jeep · B undo'];
+    : tool === 'hands' ? ['Grip or trigger: pick up · Y menu', 'Click R stick: tools · A jeep · B undo']
+    : ['R trigger use tool · Grip grab · Y menu', 'Click R stick: back to hands · A jeep'];
   ctx.fillText(L[0], 26, 200); ctx.fillText(L[1], 26, 238);
   tex.needsUpdate = true;
 }
@@ -1177,8 +1285,8 @@ function objFromHit(o3) { while (o3) { if (o3.userData.oid !== undefined) return
 
 const menuMesh = panel(0.96, 0.881, 1024, 940); menuMesh.material.depthTest = false; menuMesh.renderOrder = 12; menuMesh.visible = false; scene.add(menuMesh);
 const MB = [];
-TOOLS.forEach((t, i) => MB.push({ x: 24 + i * 246, y: 96, w: 230, h: 84, lab: () => TLAB[t], on: () => tool === t, act: () => { tool = t; closeMenu(); } }));
-MENU.forEach((k, i) => { const c = i % 4, r = (i / 4) | 0; MB.push({ x: 24 + c * 246, y: 206 + r * 104, w: 230, h: 92, lab: () => itemLab(k), on: () => tool === 'spawn' && sel === i, act: () => { sel = i; tool = 'spawn'; closeMenu(); }, item: k }); });
+TOOLS.forEach((t, i) => MB.push({ x: 24 + i * 197, y: 96, w: 185, h: 84, lab: () => TLAB[t], on: () => tool === t, act: () => { setTool(t); closeMenu(); } }));
+MENU.forEach((k, i) => { const c = i % 4, r = (i / 4) | 0; MB.push({ x: 24 + c * 246, y: 206 + r * 104, w: 230, h: 92, lab: () => itemLab(k), on: () => tool === 'spawn' && sel === i, act: () => { sel = i; setTool('spawn'); closeMenu(); }, item: k }); });
 MB.push({ x: 24, y: 738, w: 230, h: 80, lab: () => moon ? 'Moon gravity' : 'Earth gravity', on: () => moon, act: () => gravButton() });
 MB.push({ x: 270, y: 738, w: 230, h: 80, lab: () => pvp ? 'PvP: On' : 'PvP: Off', on: () => pvp, act: () => { if (isHost()) togglePvp(); else send({ t: 'pvp' }); } });
 MB.push({ x: 516, y: 738, w: 230, h: 80, lab: () => 'Clear my stuff', on: () => false, act: () => clearButton() });
@@ -1230,6 +1338,7 @@ function updateAim(xr) {
 }
 function heldByBeam() { return isHost() ? grabs.h.r?.o : guestHold.r?.o; }
 function drawLaser(show) {
+  show = show && (tool !== 'hands' || menuOpen);
   laser.visible = show; reticle.visible = show && aim.hit && !aim.menu && tool !== 'beam';
   if (!show) return;
   const held = beaming && heldByBeam();
@@ -1256,6 +1365,14 @@ function makeGuestHold(s, o, snap) {
 function toolDown() {
   if (menuOpen) { if (aim.menu) { const i = menuIndexAt(aim.menu); if (i >= 0) { MB[i].act(); haptic('r', 0.3, 20); } } return; }
   const o = aim.obj;
+  if (tool === 'hands') {
+    if (renderer.xr.isPresenting) { trigHold.r = true; grabPress('r'); }
+    else if (o && !o.static && !o.car && aim.point.distanceTo(camera.getWorldPosition(tv3)) < 3.5) {
+      beaming = true; handR.userData.closed = true;
+      if (isHost()) startGrab('h', 'r', o); else { send({ t: 'grab', s: 'r', id: o.id, beam: 1 }); makeGuestHold('r', o); }
+    }
+    return;
+  }
   if (tool === 'spawn') { if (aim.hit) { spawnAt(aim.point, aim.normal); haptic('r', 0.3, 30); } }
   else if (tool === 'beam') {
     if (o && !o.static && !o.car) {
@@ -1266,7 +1383,7 @@ function toolDown() {
   else if (tool === 'freeze') { if (o) { if (isHost()) setFrozen(o, !o.frozen); else send({ t: 'tool', a: 'freeze', id: o.id }); haptic('r', 0.3); } }
   else if (tool === 'delete') { if (o) { if (isHost()) deleteObj(o); else send({ t: 'tool', a: 'del', id: o.id }); haptic('r', 0.5); } }
 }
-function toolUp() { if (beaming) { beaming = false; grabRelease('r'); } }
+function toolUp() { if (beaming) { beaming = false; grabRelease('r'); } if (trigHold.r) { trigHold.r = false; grabRelease('r'); } }
 function beamAdjust(d) {
   if (!beaming) return;
   const g = isHost() ? grabs.h.r : guestHold.r; if (g) g.op.setLength(THREE.MathUtils.clamp(g.op.length() + d, 0.3, 40));
@@ -1302,9 +1419,10 @@ function vrInput(dt, inCar) {
     const b = i => !!gp.buttons[i]?.pressed, val = i => gp.buttons[i]?.value || 0;
     const x = gp.axes[2] || 0, y = gp.axes[3] || 0;
     const busy = s === 'r' && beaming;
-    const ge = edge(s + 'grip', b(1)); if (!busy) { if (ge > 0 && !inCar) grabPress(s); else if (ge < 0) grabRelease(s); }
+    const ge = edge(s + 'grip', b(1)); if (!busy) { if (ge > 0 && !inCar) grabPress(s); else if (ge < 0 && !trigHold[s]) grabRelease(s); }
     if (s === 'l') {
       mx = Math.abs(x) > 0.12 ? x : 0; my = Math.abs(y) > 0.12 ? y : 0; brk = val(0); sprint = b(3);
+      const lt = edge('LT', val(0) > 0.5); if (!inCar && !menuOpen) { if (lt > 0) { trigHold.l = true; grabPress('l'); } else if (lt < 0 && trigHold.l) { trigHold.l = false; grabRelease('l'); } }
       if (edge('Y', b(5)) > 0 && !inCar) toggleMenu();
       if (edge('X', b(4)) > 0) gravButton();
     } else {
@@ -1312,6 +1430,7 @@ function vrInput(dt, inCar) {
       const te = edge('RT', val(0) > 0.5); if (!inCar) { if (te > 0) toolDown(); else if (te < 0) toolUp(); }
       if (edge('A', b(4)) > 0) carButton();
       if (edge('B', b(5)) > 0 && !inCar) undoButton();
+      if (edge('RS', b(3)) > 0 && !inCar) { setTool(tool === 'hands' ? lastTool : 'hands'); haptic('r', 0.25, 25); setBanner(tool === 'hands' ? 'Hands' : 'Tool: ' + TLAB[tool], 1); }
     }
   }
   if (inCar) { myCarIn = { g: gas, b: brk, s: -mx }; return; }
@@ -1325,7 +1444,7 @@ addEventListener('keydown', e => {
   keys[e.code] = true; if (!started || renderer.xr.isPresenting || e.repeat) return;
   if (e.code === 'KeyM' || e.code === 'Tab') { e.preventDefault(); toggleMenu(); }
   if (e.code === 'KeyZ') undoButton(); if (e.code === 'KeyE') carButton(); if (e.code === 'KeyG') gravButton();
-  const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code); if (n >= 0) tool = TOOLS[n];
+  const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code); if (n >= 0) setTool(TOOLS[n]);
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 let drag = null;
