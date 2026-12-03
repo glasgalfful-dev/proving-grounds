@@ -27,7 +27,7 @@
 </head>
 <body>
 <div id="menu" class="ov"><div class="card">
-  <h1>Proving Grounds</h1><div style="color:#9aa4af;font-size:14px;margin-top:-2px">v11</div>
+  <h1>Proving Grounds</h1><div style="color:#9aa4af;font-size:14px;margin-top:-2px">v12</div>
   <p>A VR physics sandbox for two. Explore the neighborhood, drive jeeps, grab snacks at the gas station, and fight.</p>
   <button class="pri" id="bSolo">Play solo</button>
   <button class="sec" id="bHost">Host a private room</button>
@@ -616,12 +616,12 @@ function makeVehicle(pos, quat) {
   const ch = new CANNON.Body({ mass: 180, material: defMat });
   ch.addShape(new CANNON.Box(new CANNON.Vec3(0.95, 0.3, 2.0)), new CANNON.Vec3(0, 0.15, 0));
   ch.position.set(pos.x, pos.y, pos.z); ch.quaternion.set(quat.x, quat.y, quat.z, quat.w);
-  ch.allowSleep = false; ch.angularDamping = 0.3;
+  ch.allowSleep = false; ch.angularDamping = 0.55;
   const v = new CANNON.RaycastVehicle({ chassisBody: ch, indexRightAxis: 0, indexUpAxis: 1, indexForwardAxis: 2 });
   for (const [x, z] of [[0.85, 1.3], [-0.85, 1.3], [0.85, -1.3], [-0.85, -1.3]]) v.addWheel({
     radius: 0.4, directionLocal: new CANNON.Vec3(0, -1, 0), axleLocal: new CANNON.Vec3(-1, 0, 0), chassisConnectionPointLocal: new CANNON.Vec3(x, 0, z),
-    suspensionStiffness: 35, suspensionRestLength: 0.35, frictionSlip: 2.2, dampingRelaxation: 2.3, dampingCompression: 4.4,
-    maxSuspensionForce: 100000, rollInfluence: 0.02, maxSuspensionTravel: 0.3, customSlidingRotationalSpeed: -30, useCustomSlidingRotationalSpeed: true
+    suspensionStiffness: 35, suspensionRestLength: 0.35, frictionSlip: 1.8, dampingRelaxation: 2.3, dampingCompression: 4.4,
+    maxSuspensionForce: 100000, rollInfluence: 0.003, maxSuspensionTravel: 0.3, customSlidingRotationalSpeed: -30, useCustomSlidingRotationalSpeed: true
   });
   v.addToWorld(world); return v;
 }
@@ -758,6 +758,13 @@ function driveCar(o) {
   if (brk > 0.05) { if (speed > 0.8) brake = brk * 350; else if (speed > -10) force = -brk * 700; }
   if (gas <= 0.05 && brk <= 0.05) brake = 8;
   for (let i = 0; i < 4; i++) { v.applyEngineForce(i >= 2 ? force * c.eSign : 0, i); v.setBrake(brake, i); }
+  // anti-roll: acts like a very low centre of gravity, gently pulling the jeep back onto its wheels
+  const up = ch.quaternion.vmult(new CANNON.Vec3(0, 1, 0)), w = ch.angularVelocity;
+  const ax = up.cross(new CANNON.Vec3(0, 1, 0)), k = up.y > 0.2 ? 14 : 5;
+  w.x += ax.x * k * FIX; w.y += ax.y * k * FIX; w.z += ax.z * k * FIX;
+  const wu = w.dot(up); w.x -= (w.x - up.x * wu) * 3 * FIX; w.y -= (w.y - up.y * wu) * 3 * FIX; w.z -= (w.z - up.z * wu) * 3 * FIX;
+  // still ended up on its side or roof? flip it back after a moment
+  if (up.y < 0.3) { c.flipT = (c.flipT || 0) + FIX; if (c.flipT > 1.5) { uprightCar(o); c.flipT = 0; } } else c.flipT = 0;
 }
 function uprightCar(o) {
   const ch = o.body; const f = ch.quaternion.vmult(new CANNON.Vec3(0, 0, 1)); const yaw = Math.atan2(f.x, f.z);
@@ -1207,7 +1214,63 @@ function hostPlayers(dt) {
 
 // ---------- sound effects (tiny synth) ----------
 let actx = null;
-function initAudio() { try { actx = actx || new AudioContext(); actx.resume(); } catch (e) {} }
+function initAudio() { try { actx = actx || new AudioContext(); actx.resume(); startMusic(); } catch (e) {} }
+let musicOn = true; try { musicOn = localStorage.getItem('pg-music') !== 'off'; } catch (e) {}
+const music = { master: null, next: 0, step: 0, noise: null };
+const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+const CHORDS = [[50, 53, 57, 60, 64], [43, 53, 59, 64, 67], [48, 52, 55, 59, 62], [45, 52, 55, 60, 64]];   // Dm9  G13  Cmaj9  Am9
+const MELODY = [62, 64, 67, 69, 72, 74, 76];
+function startMusic() {
+  if (!actx || music.master) return;
+  const out = actx.createGain(); out.gain.value = musicOn ? 0.11 : 0;
+  const warm = actx.createBiquadFilter(); warm.type = 'lowpass'; warm.frequency.value = 2600;
+  out.connect(warm); warm.connect(actx.destination); music.master = out;
+  const len = actx.sampleRate * 2, buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; music.noise = buf;
+  // vinyl crackle: sparse clicks over a quiet hiss, looping forever
+  const cb = actx.createBuffer(1, len, actx.sampleRate), cd = cb.getChannelData(0);
+  for (let i = 0; i < len; i++) cd[i] = (Math.random() * 2 - 1) * 0.015 + (Math.random() < 0.0006 ? (Math.random() * 2 - 1) * 0.5 : 0);
+  const cs = actx.createBufferSource(); cs.buffer = cb; cs.loop = true;
+  const chp = actx.createBiquadFilter(); chp.type = 'highpass'; chp.frequency.value = 1500; const cg = actx.createGain(); cg.gain.value = 0.35;
+  cs.connect(chp); chp.connect(cg); cg.connect(out); cs.start();
+  music.next = actx.currentTime + 0.2; setInterval(scheduleMusic, 100);
+}
+function setMusic(on) {
+  musicOn = on; try { localStorage.setItem('pg-music', on ? 'on' : 'off'); } catch (e) {}
+  if (music.master) music.master.gain.setTargetAtTime(on ? 0.11 : 0, actx.currentTime, 0.3);
+}
+function mNote(f, t, dur, vol, type = 'sine', attack = 0.015) {
+  const o = actx.createOscillator(), g = actx.createGain(); o.type = type; o.frequency.value = f;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  o.connect(g); g.connect(music.master); o.start(t); o.stop(t + dur + 0.05);
+}
+function mNoise(t, dur, vol, type, freq, q = 1) {
+  const s = actx.createBufferSource(); s.buffer = music.noise; const f = actx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+  const g = actx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  s.connect(f); f.connect(g); g.connect(music.master); s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.02);
+}
+function epiano(notes, t, vol) {   // soft electric-piano chord, slightly strummed
+  notes.forEach((m, i) => { const f = mtof(m), tt = t + i * 0.025; mNote(f, tt, 2.6, vol, 'sine'); mNote(f * 2.001, tt, 1.2, vol * 0.18, 'triangle'); });
+}
+function scheduleMusic() {
+  if (!actx || !music.master) return;
+  const beat = 60 / 72;
+  while (music.next < actx.currentTime + 0.5) {
+    const s = music.step, pos = s % 8, bar = Math.floor(s / 8) % 4, t = music.next, ch = CHORDS[bar];
+    if (musicOn) {
+      if (pos === 0) { epiano(ch, t, 0.05); mNote(mtof(ch[0] - 12), t, 1.4, 0.16); }
+      if (pos === 4) epiano(ch.slice(2), t, 0.03);
+      if (pos === 3 && Math.random() < 0.6) mNote(mtof(ch[0] - 12 + 7), t, 0.6, 0.11);
+      if (pos === 0 || pos === 4 || (pos === 5 && Math.random() < 0.3)) mNote(55, t, 0.35, 0.32, 'sine', 0.004);   // kick
+      if (pos === 0 || pos === 4) { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.25); g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3); o.connect(g); g.connect(music.master); o.start(t); o.stop(t + 0.32); }
+      if (pos === 2 || pos === 6) { mNoise(t, 0.18, 0.12, 'bandpass', 1900, 0.8); mNote(190, t, 0.12, 0.05, 'triangle', 0.003); }   // snare
+      mNoise(t, 0.05, pos % 2 ? 0.025 : 0.045, 'highpass', 7500);   // hats
+      if (pos % 2 === 0 && Math.random() < 0.28) mNote(mtof(MELODY[(Math.random() * MELODY.length) | 0]), t + 0.02, 0.9, 0.035, 'triangle', 0.03);
+    }
+    music.next += beat / 2 * (pos % 2 === 0 ? 1.16 : 0.84);   // lazy swing
+    music.step++;
+  }
+}
 function tone(f1, f2, dur, type = 'sine', vol = 0.3, delay = 0) {
   if (!actx) return; const t = actx.currentTime + delay, o = actx.createOscillator(), g = actx.createGain();
   o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
@@ -1270,7 +1333,7 @@ let tool = 'hands', lastTool = 'spawn', menuOpen = false, beaming = false, trigH
 function setTool(t) { if (t !== 'hands') lastTool = t; tool = t; }
 const itemLab = k => MLAB[k] || K[k].lab;
 function drawWrist(inCar) {
-  const st = 'v11 · ' + (role === 'solo' ? 'Solo' : role === 'host' ? (conn && conn.open ? 'Partner connected' : 'Room ' + roomCode + ' · waiting') : 'Connected to host');
+  const st = 'v12 · ' + (role === 'solo' ? 'Solo' : role === 'host' ? (conn && conn.open ? 'Partner connected' : 'Room ' + roomCode + ' · waiting') : 'Connected to host');
   const line1 = inCar ? `Jeep · ${Math.round(mySpeed * 3.6)} km/h` : tool === 'hands' ? 'Hands' : tool === 'spawn' ? 'Spawn: ' + itemLab(MENU[sel]) : 'Tool: ' + TLAB[tool];
   const me = myId(), them = me === 'h' ? 'g' : 'h', hpLine = `HP ${Math.round(php[me].hp)} · KOs: you ${kos[me]}` + (role === 'solo' ? '' : `, partner ${kos[them]}`);
   const key = [line1, moon, st, !!inCar, beaming, hpLine].join('|'); if (key === wristKey) return; wristKey = key;
@@ -1309,16 +1372,17 @@ MB.push({ x: 24, y: 738, w: 230, h: 80, lab: () => moon ? 'Moon gravity' : 'Eart
 MB.push({ x: 270, y: 738, w: 230, h: 80, lab: () => pvp ? 'PvP: On' : 'PvP: Off', on: () => pvp, act: () => { if (isHost()) togglePvp(); else send({ t: 'pvp' }); } });
 MB.push({ x: 516, y: 738, w: 230, h: 80, lab: () => 'Clear my stuff', on: () => false, act: () => clearButton() });
 MB.push({ x: 762, y: 738, w: 238, h: 80, lab: () => 'Close', on: () => false, act: () => closeMenu() });
-MB.push({ x: 24, y: 834, w: 476, h: 80, lab: () => autoBots ? 'Auto-spawn bots: On' : 'Auto-spawn bots: Off', on: () => autoBots, act: () => { if (isHost()) toggleAuto('bots'); else send({ t: 'auto', k: 'bots' }); } });
-MB.push({ x: 516, y: 834, w: 484, h: 80, lab: () => autoNb ? 'Neighbors walking: On' : 'Neighbors walking: Off', on: () => autoNb, act: () => { if (isHost()) toggleAuto('nb'); else send({ t: 'auto', k: 'nb' }); } });
+MB.push({ x: 24, y: 834, w: 316, h: 80, lab: () => autoBots ? 'Auto bots: On' : 'Auto bots: Off', on: () => autoBots, act: () => { if (isHost()) toggleAuto('bots'); else send({ t: 'auto', k: 'bots' }); } });
+MB.push({ x: 352, y: 834, w: 316, h: 80, lab: () => autoNb ? 'Neighbors: On' : 'Neighbors: Off', on: () => autoNb, act: () => { if (isHost()) toggleAuto('nb'); else send({ t: 'auto', k: 'nb' }); } });
+MB.push({ x: 680, y: 834, w: 320, h: 80, lab: () => musicOn ? 'Music: On' : 'Music: Off', on: () => musicOn, act: () => setMusic(!musicOn) });
 let menuKey = '', menuHover = -1;
 function menuIndexAt(uv) { const px = uv.x * 1024, py = (1 - uv.y) * 940; return MB.findIndex(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h); }
 function drawMenu() {
-  const key = [menuHover, tool, sel, moon, pvp, autoBots, autoNb].join('|'); if (key === menuKey) return; menuKey = key;
+  const key = [menuHover, tool, sel, moon, pvp, autoBots, autoNb, musicOn].join('|'); if (key === menuKey) return; menuKey = key;
   const { ctx, c, tex } = menuMesh.userData; ctx.clearRect(0, 0, c.width, c.height);
   ctx.beginPath(); ctx.roundRect(4, 4, c.width - 8, c.height - 8, 30); ctx.fillStyle = 'rgba(22,26,31,0.95)'; ctx.fill();
   ctx.strokeStyle = '#39414b'; ctx.lineWidth = 3; ctx.stroke();
-  ctx.textBaseline = 'middle'; ctx.fillStyle = '#f2c230'; ctx.font = '800 44px system-ui,sans-serif'; ctx.fillText('Spawn menu', 28, 52); ctx.fillStyle = '#6b7480'; ctx.font = '500 24px system-ui,sans-serif'; ctx.fillText('v11', 290, 56);
+  ctx.textBaseline = 'middle'; ctx.fillStyle = '#f2c230'; ctx.font = '800 44px system-ui,sans-serif'; ctx.fillText('Spawn menu', 28, 52); ctx.fillStyle = '#6b7480'; ctx.font = '500 24px system-ui,sans-serif'; ctx.fillText('v12', 290, 56);
   ctx.fillStyle = '#9aa4af'; ctx.font = '500 26px system-ui,sans-serif'; ctx.textAlign = 'right'; ctx.fillText('Point and pull the trigger', c.width - 28, 52); ctx.textAlign = 'left';
   MB.forEach((b, i) => {
     const on = b.on(), hov = i === menuHover;
