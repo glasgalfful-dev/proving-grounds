@@ -42,7 +42,8 @@
   <button class="ghost" id="deskbtn">Test on this screen</button>
 </div></div>
 <div id="err" style="position:fixed;left:12px;bottom:12px;right:12px;display:none;z-index:20;background:#7a1f1f;color:#fff;padding:10px 14px;border-radius:10px;font:600 14px system-ui"></div>
-<div id="help">Screen test: P call police · H claim nearby house · R stow/draw weapon · WASD move (Shift sprint) · right-drag look · left-click pick up / use tool · M spawn menu · 1-5 tools (1 = hands) · wheel push/pull beam · Z undo · E jeep · G gravity</div>
+<div id="xhair" style="position:fixed;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#fff;border:2px solid #0008;display:none;z-index:6;pointer-events:none"></div>
+<div id="help">Screen test: P call police · H claim nearby house · R stow/draw weapon · WASD move (Shift sprint) · click the screen to look with the mouse (Esc frees the cursor) · Space jump · left-click pick up / use tool · M spawn menu · 1-5 tools (1 = hands) · wheel push/pull beam · Z undo · E jeep · G gravity</div>
 
 <script type="module">
 import * as THREE from 'three';
@@ -52,7 +53,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const V3 = THREE.Vector3, Q = THREE.Quaternion, UP = new V3(0, 1, 0);
 const $ = id => document.getElementById(id);
 const tv = new V3(), tv2 = new V3(), tv3 = new V3(), tq = new Q(), tq2 = new Q();
-const VERSION = 'v22';
+const VERSION = 'v33';
 const FIX = 1 / 72, PFX = 'proving-grounds-', MAXSPAWN = 90;
 
 // ================= renderer / scene =================
@@ -155,7 +156,7 @@ function addStatic(h, pos, quat, mat, o = {}) {
   const shape = new CANNON.Box(new CANNON.Vec3(ph[0], ph[1], ph[2])); let b;
   if (SG) { SG.addShape(shape, new CANNON.Vec3(pos.x - SG.position.x, pos.y, pos.z - SG.position.z), quat ? new CANNON.Quaternion(quat.x, quat.y, quat.z, quat.w) : undefined); b = SG; }
   else { b = new CANNON.Body({ mass: 0, material: defMat, shape }); b.position.set(pos.x, pos.y, pos.z); if (quat) b.quaternion.set(quat.x, quat.y, quat.z, quat.w); world.addBody(b); }
-  if (!quat && !o.noBlock && h[1] * 2 > 0.5 && pos.y - h[1] < 1.2) walls2D.push({ x0: pos.x - h[0], x1: pos.x + h[0], z0: pos.z - h[2], z1: pos.z + h[2] });
+  if (!quat && !o.noBlock && h[1] * 2 > 0.5 && pos.y - h[1] < 1.2) walls2D.push({ x0: pos.x - h[0], x1: pos.x + h[0], z0: pos.z - h[2], z1: pos.z + h[2], y1: pos.y + h[1] });
   return b;
 }
 const box = (x0, x1, y0, y1, z0, z1, mat, o) => addStatic([(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2], new V3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), null, mat, o);
@@ -219,7 +220,7 @@ for (const xc of SX) for (const z of [-24, 24]) for (const s of [-1, 1]) tree(xc
 
 // ---------- houses: walk in through the front door ----------
 const roofGeo = new THREE.ConeGeometry(1, 1, 4, 1).rotateY(Math.PI / 4);
-const POI = [], HOUSES = [];
+const POI = [], HOUSES = [], SHOP_ZONES = [], REGISTERS = [];   // REGISTERS: clerk post (x, z, facing) + where the cash appears
 function house(cx, cz, face, si, ri, streetZ = 0) {
   beginStatic(cx, cz);
   const W = 10, D = 8, H = 3, t = 0.2, wall = SIDING[si % SIDING.length];
@@ -263,7 +264,9 @@ function house(cx, cz, face, si, ri, streetZ = 0) {
   tree(cx - 3, cz - face * (D / 2 + 2));
   const hid = HOUSES.length, signZ = cz + face * (D / 2 + yard - 1.2), signX = cx - 2.4;
   box(signX - 0.04, signX + 0.04, 0, 1.05, signZ - 0.04, signZ + 0.04, M.metal, { noPhys: true });
-  HOUSES.push({ id: hid, cx, cz, face, frontZ: cz + face * (D / 2 - 0.1), sign: new V3(signX, 1.25, signZ), living: { x: cx - 1.5, z: cz + face * 2 }, x0: cx - W / 2, x1: cx + W / 2, z0: cz - D / 2, z1: cz + D / 2 });
+  B(-1.36, -1.24, 1.1, 1.3, D / 2 - t - 0.014, D / 2 - t, N.trim, { noPhys: true }); B(0.94, 1.06, 1.1, 1.3, -0.094, -0.08, N.trim, { noPhys: true });   // light switch plates
+  for (const a of [2, -2]) { B(-0.28, 0.28, H - 0.05, H, a - 0.28, a + 0.28, N.trim, { noPhys: true }); B(-0.14, 0.14, H - 0.1, H - 0.05, a - 0.14, a + 0.14, M.lamp, { noPhys: true }); }   // ceiling lights
+  HOUSES.push({ si, ri, id: hid, cx, cz, face, frontZ: cz + face * (D / 2 - 0.1), sign: new V3(signX, 1.25, signZ), living: { x: cx - 1.5, z: cz + face * 2 }, x0: cx - W / 2, x1: cx + W / 2, z0: cz - D / 2, z1: cz + D / 2 });
   POI.push({ x: cx - 1.5, z: cz + face * 2, h: hid }, { x: cx + 1, z: cz - face * 2, h: hid });
   endStatic();
 }
@@ -318,6 +321,8 @@ for (const y of [0.7, 1.2, 1.7]) box(18, 28.5, y - 0.03, y, -39.8, -39.1, N.frid
 box(18, 28.5, 2.1, 2.2, -39.8, -39.1, N.fridge, { noBlock: true }); box(17.9, 18, 0, 2.2, -39.8, -39.1, N.fridge, { noBlock: true }); box(28.5, 28.6, 0, 2.2, -39.8, -39.1, N.fridge, { noBlock: true });
 walls2D.push({ x0: 17.9, x1: 28.6, z0: -39.8, z1: -39.1 });
 POI.push({ x: 21.25, z: -35 }, { x: 24.75, z: -35 }, { x: 15, z: -30 }, { x: 20, z: -22 });
+SHOP_ZONES.push({ x0: 11.2, x1: 28.8, z0: -39.8, z1: -28.1 });
+REGISTERS.push({ name: 'MINI MART', px: 13.8, pz: -32.4, yaw: 0, cx: 13.75, cy: 1.0, cz: -31.0, value: 40 });
 box(31, 31.2, 0, 5.2, -9.1, -8.9, M.metal);
 endStatic();
 signMesh(3.6, 1.8, (x, w, h) => { x.fillStyle = '#c8261e'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = '900 96px system-ui,sans-serif'; x.fillText('FUEL STOP', w / 2, h * 0.5); x.font = '600 40px system-ui,sans-serif'; x.fillText('Food · Drinks · Snacks', w / 2, h * 0.8); }, new V3(31.1, 6.1, -9));
@@ -348,7 +353,7 @@ const RAMP_WE = [[-7, 7], [53, 67]];
 // shop parking lots open straight onto the north side
 const LOTS_N = [[-98, -50], [8, 80]];
 // one straight side. axis 'x' = runs along x at fixed z; 'z' = runs along z at fixed x. inward = +1/-1 towards town
-function hwSide(axis, c, lo, hi, inward, innerGaps, medGaps) {
+function hwSide(axis, c, lo, hi, inward, innerGaps, medGaps, outerGaps = []) {
   const F = (u0, u1, v0, v1, y, mat) => axis === 'x' ? flat(u0, u1, c + v0, c + v1, y, mat) : flat(c + v0, c + v1, u0, u1, y, mat);
   const B = (u0, u1, v0, v1, y0, y1, mat, o) => axis === 'x' ? box(u0, u1, y0, y1, c + v0, c + v1, mat, o) : box(c + v0, c + v1, y0, y1, u0, u1, mat, o);
   F(lo, hi, -RW, RW, 0.012, N.road);
@@ -360,7 +365,7 @@ function hwSide(axis, c, lo, hi, inward, innerGaps, medGaps) {
     B(a, b, v - 0.08, v + 0.08, 0, 0.75, null, { noDraw: true }); B(a, b, v - 0.05, v + 0.05, 0.52, 0.72, railMat, { noPhys: true });
     for (let u = a; u <= b; u += 4) B(u - 0.06, u + 0.06, v - 0.06, v + 0.06, 0, 0.6, M.metal, { noPhys: true });
   };
-  rail(lo, hi, -inward * (RW + 0.4));
+  for (const [a, b] of runsOf(lo, hi, outerGaps)) rail(a, b, -inward * (RW + 0.4));
   for (const [a, b] of runsOf(lo, hi, innerGaps)) rail(a, b, inward * (RW + 0.4));
   for (let u = lo + 20; u < hi - 5; u += 40) {   // tall lights on the median
     if (medGaps.some(([g0, g1]) => u > g0 - 2 && u < g1 + 2)) continue;
@@ -370,7 +375,7 @@ function hwSide(axis, c, lo, hi, inward, innerGaps, medGaps) {
 }
 hwSide('x', RZS, -SXL, SXL, 1, RAMP_S, RAMP_S);                                   // south
 hwSide('x', RZN, -SXL, SXL, -1, LOTS_N, [[-70, -62], [48, 56]]);                 // north (shop lots)
-hwSide('z', -RX, ZLO, ZHI, 1, RAMP_WE, RAMP_WE);                                  // west
+hwSide('z', -RX, ZLO, ZHI, 1, RAMP_WE, RAMP_WE, [[-7, 7]]);                                  // west
 hwSide('z', RX, ZLO, ZHI, -1, RAMP_WE, RAMP_WE);                                  // east
 // the four rounded corners
 for (const [cx, cz, t0] of [[SXL, ZLO, -Math.PI / 2], [-SXL, ZLO, Math.PI], [SXL, ZHI, 0], [-SXL, ZHI, Math.PI / 2]]) {
@@ -411,7 +416,7 @@ function shop(cx, name, sub, wallC, accentC, fill) {
   // counter across the back with a register
   box(x0 + 1.5, x1 - 1.5, 0, 1.0, z0 + 2.2, z0 + 3.0, acc); box(x0 + 1.4, x1 - 1.4, 1.0, 1.06, z0 + 2.1, z0 + 3.1, N.trim, { noBlock: true });
   box(cx - 0.3, cx + 0.3, 1.06, 1.36, z0 + 2.4, z0 + 2.8, M.dark, { noPhys: true });
-  POI.push({ x: cx - 3, z: z0 + 5 }, { x: cx + 3, z: z1 - 2.5 });
+  POI.push({ x: cx - 3, z: z0 + 5 }, { x: cx + 3, z: z1 - 2.5 }); REGISTERS.push({ name, px: cx + 1.2, pz: z0 + 1.25, yaw: 0, cx: cx + 0.85, cy: 1.06, cz: z0 + 2.6, value: 50 }); SHOP_ZONES.push({ x0: x0 + 0.25, x1: x1 - 0.25, z0: z0 + 0.25, z1: z1 - 0.1 });
   const slots = fill({ W, D, x0, x1, z0, z1, cx, wall, acc, counterY: 1.06, counterZ: z0 + 2.6 });
   for (const sl of slots) SHOP_SLOTS.push(sl);
   // parking lot in front + painted bays
@@ -431,14 +436,14 @@ const diner = k => {   // two tables with stools
     for (const sx of [-1, 1]) box(tx + sx * 1.1 - 0.22, tx + sx * 1.1 + 0.22, 0, 0.48, k.z1 - 4.22, k.z1 - 3.78, k.acc, { noBlock: true });
   }
 };
-shop(-86, 'BURGER BARN', 'Burgers · Shakes', 0xb5523b, 0xd9822b, k => { diner(k); return onCounter(k, [['burger', -4], ['burger', -3.2], ['burger', -2.4], ['burger', 2.4], ['soda', 3.4], ['soda', 4], ['soda', 4.6]]); });
-shop(-62, 'PIZZA PALACE', 'Hot slices', 0xf3e7d2, 0x2f8f4a, k => { diner(k); return onCounter(k, [['pizza', -4], ['pizza', -3], ['pizza', -2], ['pizza', 2.2], ['soda', 3.4], ['soda', 4.2]]); });
+shop(-86, 'BURGER BARN', 'Burgers · Shakes', 0xb5523b, 0xd9822b, k => { diner(k); return onCounter(k, [['parcel', -1.2], ['burger', -4], ['burger', -3.2], ['burger', -2.4], ['burger', 2.4], ['soda', 3.4], ['soda', 4], ['soda', 4.6]]); });
+shop(-62, 'PIZZA PALACE', 'Hot slices', 0xf3e7d2, 0x2f8f4a, k => { diner(k); return onCounter(k, [['parcel', -1.0], ['pizza', -4], ['pizza', -3], ['pizza', -2], ['pizza', 2.2], ['soda', 3.4], ['soda', 4.2]]); });
 shop(20, 'HARDWARE', 'Tools · Sports', 0x3d4a5c, 0xe07a1f, k => {
   // two low display tables in the middle with tools laid on them
   const out = [];
-  for (const [tx, items] of [[k.cx - 3.5, ['hammer', 'crowbar', 'axe']], [k.cx + 3.5, ['bat', 'golf', 'shield']]]) {
+  for (const [tx, items] of [[k.cx - 3.5, ['hammer', 'crowbar', 'axe', 'pan', 'sword']], [k.cx + 3.5, ['bat', 'golf', 'katana', 'spear', 'shield']]]) {
     box(tx - 1.6, tx + 1.6, 0, 0.7, k.z1 - 6, k.z1 - 4, N.wood, { noBlock: false });
-    items.forEach((kind, i) => out.push({ kind, x: tx - 1.0 + i * 1.0, y: 0.7, z: k.z1 - 5, flat: true }));
+    items.forEach((kind, i) => out.push({ kind, x: tx - 1.2 + i * 0.6, y: 0.7, z: k.z1 - 5, flat: true }));
   }
   return out;
 });
@@ -453,8 +458,167 @@ shop(68, 'QUICK MART', 'Snacks · Drinks', 0xa9cfe8, 0x2f6fd0, k => {
   }
   return out;
 });
+// ---------- the bank: lobby, teller counter, and a vault full of money bags ----------
+const BANK = { x0: 104, x1: 124, z0: 14, z1: 32, vault: { x0: 104.3, x1: 123.7, z0: 26.5, z1: 31.7 } };
+const BANK_BAGS = [];
+{
+  const { x0, x1, z0, z1 } = BANK, H = 5.5, cx = (x0 + x1) / 2, stone = std({ color: 0xe8e2d4, roughness: 0.8 }), marble = std({ color: 0xd9d4ca, roughness: 0.4 }), gold = std({ color: 0xe0b23a, roughness: 0.3, metalness: 0.7 }), vaultM = std({ color: 0x8a939c, roughness: 0.35, metalness: 0.8 });
+  beginStatic(cx, (z0 + z1) / 2);
+  box(x0, x1, 0, H, z1 - 0.3, z1, stone); box(x0, x0 + 0.3, 0, H, z0, z1, stone); box(x1 - 0.3, x1, 0, H, z0, z1, stone);
+  box(x0, cx - 1.5, 0, H, z0, z0 + 0.3, stone); box(cx + 1.5, x1, 0, H, z0, z0 + 0.3, stone); box(cx - 1.5, cx + 1.5, 3.0, H, z0, z0 + 0.3, stone);
+  for (const wx of [x0 + 3, x0 + 6.5, x1 - 6.5, x1 - 3]) box(wx - 1, wx + 1, 1.4, 3.6, z0 - 0.04, z0, N.glass, { noPhys: true });
+  box(x0 - 0.4, x1 + 0.4, H, H + 0.4, z0 - 2.6, z1 + 0.4, stone);                                   // roof + porch roof
+  box(x0 - 0.4, x1 + 0.4, H + 0.4, H + 1.3, z0 - 2.6, z0 - 2.2, stone, { noPhys: true });            // frieze
+  for (const px of [x0 + 1.5, x0 + 5.5, x0 + 9, x1 - 9, x1 - 5.5, x1 - 1.5]) box(px - 0.35, px + 0.35, 0.3, H, z0 - 2.3, z0 - 1.6, N.trim);   // columns
+  box(x0 - 0.4, x1 + 0.4, 0, 0.15, z0 - 3.4, z0, marble, { noBlock: true }); box(x0 - 0.4, x1 + 0.4, 0.15, 0.3, z0 - 2.6, z0, marble, { noBlock: true });   // steps
+  flat(x0 + 0.3, x1 - 0.3, z0 + 0.3, z1 - 0.3, 0.026, marble);
+  // teller counter with a gate at the east end
+  box(x0 + 0.3, x1 - 3.5, 0, 1.1, 21, 21.7, N.wood); box(x0 + 0.3, x1 - 3.5, 1.1, 1.16, 20.9, 21.8, marble, { noBlock: true });
+  for (const tx of [x0 + 3, x0 + 7, x0 + 11, x0 + 15]) { box(tx - 0.03, tx + 0.03, 1.16, 2.3, 21.3, 21.4, N.glass, { noPhys: true }); box(tx + 0.4, tx + 0.9, 1.16, 1.5, 21.4, 21.6, M.dark, { noPhys: true }); }
+  // vault wall + open vault door
+  box(x0 + 0.3, cx - 1.3, 0, H, 26, 26.5, vaultM); box(cx + 1.3, x1 - 0.3, 0, H, 26, 26.5, vaultM); box(cx - 1.3, cx + 1.3, 2.6, H, 26, 26.5, vaultM);
+  deco(new THREE.CylinderGeometry(1.4, 1.4, 0.35, 24).rotateX(Math.PI / 2).rotateY(Math.PI / 2), vaultM, new V3(cx - 1.55, 1.45, 24.7));
+  for (let a = 0; a < 6; a++) deco(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 6).rotateZ(Math.PI / 2), vaultM, new V3(cx - 1.35, 1.45 + Math.sin(a) * 0.35, 24.7 + Math.cos(a) * 0.35));
+  // inside the vault: gold bar stacks + a table of money bags
+  for (const [gx, gz] of [[x0 + 1.5, 31], [x0 + 3.5, 31], [x1 - 1.5, 31], [x1 - 3.5, 31]]) for (let k = 0; k < 6; k++) box(gx - 0.5 + (k % 2) * 0.5, gx + (k % 2) * 0.5, Math.floor(k / 2) * 0.12, Math.floor(k / 2) * 0.12 + 0.11, gz - 0.25, gz + 0.25, gold, { noPhys: true, noBlock: true });
+  box(cx - 3, cx + 3, 0, 0.7, 29.6, 31, N.wood);
+  for (const bx of [cx - 2.2, cx - 0.75, cx + 0.75, cx + 2.2]) BANK_BAGS.push({ x: bx, y: 0.7, z: 30.3 });
+  flat(x0 - 0.4, x1 + 0.4, 6, z0 - 3.4, 0.016, N.concrete);   // plaza down to the main on-ramp
+  POI.push({ x: cx - 4, z: 18 }, { x: cx + 4, z: 18 });
+  REGISTERS.push({ name: 'BANK', px: x0 + 3.5, pz: 23.2, yaw: Math.PI, cx: x0 + 4.2, cy: 1.16, cz: 21.35, value: 90 });
+  endStatic();
+  signMesh(8, 0.9, (x, w, h) => { x.fillStyle = '#e8e2d4'; x.fillRect(0, 0, w, h); x.fillStyle = '#26324d'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '900 64px Georgia,serif'; x.fillText('FIRST TOWN BANK', w / 2, h * 0.56); }, new V3(cx, H + 0.85, z0 - 2.65), 0);
+}
+// ---------- JEEP CITY: the car dealership (west side, across town from the bank) ----------
+const DEALER = { x0: -124, x1: -104, z0: 16, z1: 32, kiosk: null, show: [] };
+{
+  const { x0, x1, z0, z1 } = DEALER, H = 5, cx = (x0 + x1) / 2, wall = std({ color: 0xf4f1ea, roughness: 0.8 }), red = std({ color: 0xc8261e, roughness: 0.5 }), shine = std({ color: 0xe4e6e8, roughness: 0.3 });
+  beginStatic(cx, (z0 + z1) / 2);
+  box(x0, x1, 0, H, z1 - 0.3, z1, wall); box(x0, x0 + 0.3, 0, H, z0, z1, wall); box(x1 - 0.3, x1, 0, H, z0, z1, wall);
+  box(x0 + 0.3, cx - 2, 0, 0.4, z0, z0 + 0.15, M.dark); box(cx + 2, x1 - 0.3, 0, 0.4, z0, z0 + 0.15, M.dark);                  // big glass showroom front
+  box(x0 + 0.3, cx - 2, 0.4, H, z0 + 0.03, z0 + 0.12, N.glass); box(cx + 2, x1 - 0.3, 0.4, H, z0 + 0.03, z0 + 0.12, N.glass); box(cx - 2, cx + 2, 3.2, H, z0 + 0.03, z0 + 0.12, N.glass);
+  for (const x of [cx - 2, cx + 2, x0 + 5, x1 - 5]) box(x - 0.08, x + 0.08, 0, H, z0, z0 + 0.15, M.metal, { noPhys: true });
+  box(x0 - 0.3, x1 + 0.3, H, H + 0.35, z0 - 0.3, z1 + 0.3, wall); box(x0 - 0.3, x1 + 0.3, H - 0.4, H + 0.6, z0 - 0.5, z0 - 0.3, red, { noPhys: true });
+  flat(x0 + 0.3, x1 - 0.3, z0 + 0.15, z1 - 0.3, 0.026, shine);
+  box(cx - 0.55, cx + 0.55, 0, 1.05, z1 - 2.2, z1 - 1.6, red);                                                                    // license kiosk
+  box(x1 - 6.5, x1 - 2, 0, 1.0, z1 - 4.4, z1 - 3.8, N.wood); box(x1 - 6.6, x1 - 1.9, 1.0, 1.05, z1 - 4.5, z1 - 3.7, N.trim, { noBlock: true });   // sales desk
+  for (const [x, z] of [[-119, 22.5], [-110.5, 21.5]]) { box(x - 1, x + 1, 0, 1.4, z - 2.05, z + 2.05, null, { noDraw: true }); DEALER.show.push([x, z, Math.PI]); }   // showroom jeeps
+  for (const [x, z] of [[-121, 10.5], [-107, 10.5]]) { box(x - 1, x + 1, 0, 1.4, z - 2.05, z + 2.05, null, { noDraw: true }); DEALER.show.push([x, z, Math.PI]); }    // out front
+  flat(x0 - 0.3, x1 + 0.3, 6, z0, 0.016, N.concrete);
+  POI.push({ x: cx - 4, z: z0 + 4 }, { x: cx + 3, z: z0 + 6 });
+  REGISTERS.push({ name: 'JEEP CITY', px: x1 - 4, pz: z1 - 2.8, yaw: Math.PI, cx: x1 - 3.2, cy: 1.05, cz: z1 - 4.1, value: 70 });
+  endStatic();
+  DEALER.kiosk = new V3(cx, 1.2, z1 - 1.9);
+  signMesh(9, 1.1, (x, w, h) => { x.fillStyle = '#c8261e'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '900 60px system-ui,sans-serif'; x.fillText('JEEP CITY', w / 2, h * 0.42); x.font = '600 24px system-ui,sans-serif'; x.fillText("Driver's licenses inside", w / 2, h * 0.8); }, new V3(cx, H + 0.1, z0 - 0.52), 0);
+  signMesh(1.1, 0.8, (x, w, h) => { x.fillStyle = '#f4f1ea'; x.fillRect(0, 0, w, h); x.fillStyle = '#c8261e'; x.fillRect(0, 0, w, h * 0.3); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '900 44px system-ui,sans-serif'; x.fillText("DRIVER'S LICENSE", w / 2, h * 0.16, w - 30); x.fillStyle = '#26324d'; x.font = '900 96px system-ui,sans-serif'; x.fillText('$250', w / 2, h * 0.55); x.font = '600 32px system-ui,sans-serif'; x.fillText('Grab or click to buy', w / 2, h * 0.86); }, new V3(cx, 1.62, z1 - 2.22), Math.PI);
+}
 // driveways from the north street up to the shop lots (between the buildings)
 for (const [a, b] of [[-78, -70], [28, 36], [52, 60]]) flat(a, b, 66, 84, 0.015, N.concrete);
+
+// ---------- scenery: parked cars (colliders here, bodies drawn at start), trees in and around the loop ----------
+const PARKED = [[-66, 4.6, Math.PI / 2], [-17.5, -4.6, -Math.PI / 2], [66, -4.6, -Math.PI / 2], [44.6, 30, 0], [-44.6, -30, Math.PI]];
+for (const [x, z, yaw] of PARKED) { const al = Math.abs(Math.sin(yaw)) > 0.5, hx = al ? 2.2 : 0.9, hz = al ? 0.9 : 2.2; box(x - hx, x + hx, 0, 1.4, z - hz, z + hz, null, { noDraw: true }); }
+for (const [x, z] of [[108, -45], [120, -38], [110, -27], [122, -18], [108, 42], [121, 46], [-108, -44], [-120, -34], [-110, -22], [-122, -14], [-108, 42], [-120, 47]]) tree(x, z);
+{
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const T = [[0, 3.4, 0, 1.6, N.leaf], [0.8, 2.9, 0.3, 1.15, N.leaf2], [-0.7, 3.0, -0.4, 1.25, N.leaf], [0.1, 4.2, 0.2, 1.0, N.leaf2]];
+  for (let n = 0; n < 110;) {   // a forest you can see from the highway (out of reach behind the guardrail, so no colliders)
+    const x = (rnd() * 2 - 1) * 330, z = (rnd() * 2 - 1) * 300 + 15;
+    if ((x > -158 && x < 158 && z > -110 && z < 140) || (x > -330 && x < -150 && z > -90 && z < 90)) continue;
+    const sc = 1.1 + rnd() * 1.1; n++;
+    deco(trunkGeo, N.trunk, new V3(x, 1.3 * sc, z), null, new V3(sc, sc, sc));
+    for (const [dx, dy, dz, r, m] of T) deco(leafGeo, m, new V3(x + dx * sc, dy * sc, z + dz * sc), null, new V3(r * sc, r * sc * 0.88, r * sc));
+  }
+}
+
+// ---------- DOWNTOWN: a few city blocks west of the loop, through the west exit ----------
+const DT = { x0: -310, x1: -172 };
+{
+  let seed = 4242; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const tile = (base, glass, lit) => ctex(64, 64, (x, w, h) => { x.fillStyle = base; x.fillRect(0, 0, w, h); x.fillStyle = glass; x.fillRect(12, 12, 40, 38); x.fillStyle = 'rgba(255,255,255,0.18)'; x.fillRect(12, 12, 40, 6); if (lit) { x.fillStyle = 'rgba(255,214,120,0.55)'; x.fillRect(14, 30, 36, 18); } });
+  const FAC = [tile('#b9b4aa', '#3d5468', 0), tile('#a65a46', '#2f3e4d', 1), tile('#6f8fb3', '#25384d', 0), tile('#d8c8a8', '#3a4a58', 1), tile('#8a9099', '#1f2c38', 0)].map(t => lam({ map: t }));
+  const band = lam({ color: 0x26323e }), awnC = [0xc8261e, 0x2f8f4a, 0x2f6fd0, 0xe0a020].map(c => std({ color: c, roughness: 0.6 })), roofBox = std({ color: 0x9aa0a6, roughness: 0.8 });
+  function bldgGeo(w, h, d) {
+    const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv, dims = [[d, h], [d, h], [0, 0], [0, 0], [w, h], [w, h]];
+    for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k, [fw, fh] = dims[f]; if (!fw) uv.setXY(i, 0.03, 0.03); else uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(fw / 4)), uv.getY(i) * Math.max(1, Math.round(fh / 3.5))); }
+    return g;
+  }
+  function building(x0, x1, z0, z1, h) {
+    const w = x1 - x0, d = z1 - z0, c = new V3((x0 + x1) / 2, h / 2, (z0 + z1) / 2);
+    deco(bldgGeo(w, h, d), FAC[(rnd() * FAC.length) | 0], c);
+    addStatic([w / 2, h / 2, d / 2], c, null, null, { noDraw: true });
+    box(x0 - 0.05, x1 + 0.05, 0, 3.4, z0 - 0.05, z1 + 0.05, band, { noPhys: true });                          // dark storefront glass at street level
+    box(x0 - 0.15, x1 + 0.15, 3.4, 3.7, z0 - 0.15, z1 + 0.15, N.trim, { noPhys: true });
+    if (rnd() < 0.6) { const a = awnC[(rnd() * awnC.length) | 0], zs = Math.abs(z0) < Math.abs(z1) ? z0 : z1, dz = zs === z0 ? -1 : 1; const za = zs + dz * 1.3; box(x0 + 1, x1 - 1, 2.9, 3.1, Math.min(zs, za), Math.max(zs, za), a, { noPhys: true }); }
+    for (let k = 0; k < 2; k++) if (rnd() < 0.7) { const ax = x0 + 2 + rnd() * (w - 5), az = z0 + 2 + rnd() * (d - 5); box(ax, ax + 2, h, h + 1.2, az, az + 1.6, roofBox, { noPhys: true }); }
+  }
+  // streets: the boulevard from the exit, two cross streets
+  const CX = [-205, -260];
+  flat(DT.x0, -148, -7, 7, 0.012, N.road);
+  for (const c of CX) flat(c - 6, c + 6, -70, 70, 0.013, N.road);
+  for (let x = DT.x0 + 2; x < -150; x += 6) if (!CX.some(c => Math.abs(x + 1.5 - c) < 8)) flat(x, x + 3, -0.08, 0.08, 0.03, N.yellow);
+  for (const c of CX) for (let z = -68; z < 68; z += 6) if (Math.abs(z + 1.5) > 8) flat(c - 0.08, c + 0.08, z, z + 3, 0.031, N.yellow);
+  for (const c of CX) for (const sd of [-1, 1]) for (let i = -5.5; i <= 5.51; i += 1.25) flat(c + sd * 8 - 0.8, c + sd * 8 + 0.8, i - 0.3, i + 0.3, 0.032, N.white);   // crosswalks
+  // blocks (sidewalk slab, then buildings, a plaza and a parking deck)
+  const BX = [[-199, -172], [-254, -211], [DT.x0, -266]], BZ = [[7, 70], [-70, -7]];
+  for (const [bx0, bx1] of BX) for (const [bz0, bz1] of BZ) {
+    flat(bx0, bx1, bz0, bz1, 0.02, N.walk);
+    const plaza = bx0 === -254 && bz0 === 7, deck = bx0 === -199 && bz0 === -70;
+    if (plaza || deck) continue;
+    const ix0 = bx0 + 3, ix1 = bx1 - 3, iz0 = bz0 + 3, iz1 = bz1 - 3, nx = Math.max(1, Math.round((ix1 - ix0) / 18)), nz = 3;
+    for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) {
+      const x0 = ix0 + (ix1 - ix0) * a / nx + 0.8, x1 = ix0 + (ix1 - ix0) * (a + 1) / nx - 0.8, z0 = iz0 + (iz1 - iz0) * b / nz + 0.8, z1 = iz0 + (iz1 - iz0) * (b + 1) / nz - 0.8;
+      const toward = 1 - Math.min(1, Math.abs((x0 + x1) / 2 + 240) / 80); building(x0, x1, z0, z1, 10 + rnd() * 22 + toward * 26);
+    }
+  }
+  // City Plaza: fountain, trees, benches
+  {
+    const cx = -232.5, cz = 38;
+    flat(-252, -213, 9, 68, 0.024, N.concrete);
+    beginStatic(cx, cz);
+    deco(new THREE.CylinderGeometry(4, 4.2, 0.6, 28), N.concrete, new V3(cx, 0.3, cz)); box(cx - 3.6, cx + 3.6, 0, 0.6, cz - 3.6, cz + 3.6, null, { noDraw: true });
+    deco(new THREE.CylinderGeometry(3.7, 3.7, 0.05, 28), lam({ color: 0x4f9fd8, transparent: false }), new V3(cx, 0.52, cz));
+    deco(new THREE.CylinderGeometry(0.5, 0.7, 1.8, 14), N.concrete, new V3(cx, 1.2, cz)); deco(new THREE.CylinderGeometry(1.4, 0.4, 0.4, 20), N.concrete, new V3(cx, 2.2, cz));
+    deco(new THREE.SphereGeometry(0.35, 12, 8), lam({ color: 0x9ad4ff }), new V3(cx, 2.55, cz));
+    for (const [x, z] of [[-248, 14], [-217, 14], [-248, 62], [-217, 62], [-248, 38], [-217, 38]]) tree(x, z);
+    for (const [x, z] of [[-238, 30], [-227, 30], [-238, 46], [-227, 46]]) { box(x - 1, x + 1, 0.42, 0.5, z - 0.25, z + 0.25, N.wood); box(x - 0.95, x - 0.85, 0, 0.42, z - 0.2, z + 0.2, M.metal, { noPhys: true }); box(x + 0.85, x + 0.95, 0, 0.42, z - 0.2, z + 0.2, M.metal, { noPhys: true }); }
+    POI.push({ x: cx - 6, z: cz }, { x: cx + 6, z: cz + 4 }, { x: cx, z: 16 });
+    endStatic();
+  }
+  // parking deck you can drive up onto (and jump off the far end)
+  {
+    const x0 = -196, x1 = -175, z0 = -62, z1 = -24, H = 3, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, H, z1 - z0), std({ map: concreteTex, roughness: 0.9 })); m.position.set(cx, H / 2, cz); scene.add(m); staticMeshes.push(m); rampMeshes.push(m);
+    addStatic([(x1 - x0) / 2, H / 2, (z1 - z0) / 2], new V3(cx, H / 2, cz), null, null, { noDraw: true });
+    for (const x of [x0, x1 - 0.3]) box(x, x + 0.3, H, H + 0.9, z0 + 3, z1, N.concrete);   // side walls (open at the far end)
+    for (let x = x0 + 3; x < x1 - 2; x += 3) flat(x - 0.06, x + 0.06, z1 - 8, z1 - 2, H + 0.02, N.white);
+    staticRamp(-186, z1 + 7.25 * Math.cos(0.2), [4, 0.25, 7.3], 0.2, 0);
+    for (const x of [x0 + 1, x1 - 1]) for (const z of [z0 + 1, cz, z1 - 1]) box(x - 0.25, x + 0.25, 0, H, z - 0.25, z + 0.25, N.concrete, { noPhys: true });
+    signMesh(4, 0.9, (x, w, h) => { x.fillStyle = '#2f6fd0'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '900 70px system-ui,sans-serif'; x.fillText('P  PARKING', w / 2, h / 2); }, new V3(-179, 5, z1 + 0.3), 0);
+  }
+  // street lights, traffic lights, a welcome gantry
+  for (let x = DT.x0 + 8; x < -176; x += 24) for (const zs of [-8.8, 8.8]) {
+    if (CX.some(c => Math.abs(x - c) < 10)) continue;
+    box(x - 0.08, x + 0.08, 0, 6, zs - 0.08, zs + 0.08, M.metal); const z2 = zs - Math.sign(zs) * 1.4;
+    box(x - 0.05, x + 0.05, 5.9, 6.0, Math.min(zs, z2), Math.max(zs, z2), M.metal, { noPhys: true }); box(x - 0.2, x + 0.2, 5.75, 5.9, z2 - 0.28, z2 + 0.28, M.lamp, { noPhys: true });
+  }
+  const red = lam({ color: 0xff3a2a }), green = lam({ color: 0x3ad46a });
+  for (const c of CX) for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const x = c + sx * 7.6, z = sz * 8.6; box(x - 0.1, x + 0.1, 0, 4.4, z - 0.1, z + 0.1, M.dark);
+    box(x - 0.2, x + 0.2, 3.4, 4.4, z - 0.2, z + 0.2, M.dark, { noPhys: true });
+    const ns = (sx * sz) > 0; box(x - 0.12, x + 0.12, 4.05, 4.3, z - 0.22, z + 0.22, ns ? red : green, { noPhys: true }); box(x - 0.22, x + 0.22, 3.5, 3.75, z - 0.12, z + 0.12, ns ? green : red, { noPhys: true });
+  }
+  for (const zs of [-8.5, 8.5]) box(-170.2, -169.8, 0, 7.2, zs - 0.2, zs + 0.2, M.metal);
+  box(-170.3, -169.7, 6.4, 7.4, -8.7, 8.7, M.metal, { noPhys: true });
+  signMesh(10, 1.4, (x, w, h) => { x.fillStyle = '#26324d'; x.fillRect(0, 0, w, h); x.fillStyle = '#f2c230'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '900 84px system-ui,sans-serif'; x.fillText('DOWNTOWN', w / 2, h * 0.52); }, new V3(-169.6, 6.9, 0), Math.PI / 2);
+  signMesh(10, 1.4, (x, w, h) => { x.fillStyle = '#1f6b3a'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '800 64px system-ui,sans-serif'; x.fillText('LOOP 40  ·  TO TOWN', w / 2, h * 0.52); }, new V3(-170.4, 6.9, 0), -Math.PI / 2);
+  // exit sign on the loop
+  box(-150.2, -149.8, 0, 4, 8.8, 9.2, M.metal);
+  signMesh(4, 1.4, (x, w, h) => { x.fillStyle = '#1f6b3a'; x.fillRect(0, 0, w, h); x.strokeStyle = '#fff'; x.lineWidth = 8; x.strokeRect(10, 10, w - 20, h - 20); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '800 70px system-ui,sans-serif'; x.fillText('EXIT · DOWNTOWN', w / 2, h * 0.5, w - 40); }, new V3(-150, 4.6, 9), Math.PI / 2);
+  // parked cars along the boulevard (bodies drawn at start)
+  for (const [x, z] of [[-183, 5.3], [-228, 5.3], [-240, 5.3], [-280, 5.3], [-232, -5.3], [-285, -5.3], [-296, -5.3]]) { box(x - 2.2, x + 2.2, 0, 1.4, z - 0.9, z + 0.9, null, { noDraw: true }); PARKED.push([x, z, Math.PI / 2]); }
+  for (const [x, z] of [[-190, 20], [-190, 45], [-275, 20], [-275, -50]]) tree(x, z);
+}
 
 // merge it all
 for (const [mat, geos] of bins) {
@@ -465,7 +629,7 @@ for (const [mat, geos] of bins) {
 bins.clear();
 
 // ---------- NPC navigation: a 0.5 m walking grid of the whole map + A* path planning ----------
-const NW = 600, NH = 480, NCS = 0.5, NX0 = -150, NZ0 = -105, NCELLS = NW * NH;
+const NW = 940, NH = 480, NCS = 0.5, NX0 = -320, NZ0 = -105, NCELLS = NW * NH;
 const navGrid = new Uint8Array(NCELLS), gS = new Float32Array(NCELLS), came = new Int32Array(NCELLS), seenS = new Uint32Array(NCELLS), doneS = new Uint32Array(NCELLS);
 let searchId = 0, pathBudget = 2;
 const cellOf = (x, z) => { const i = Math.floor((x - NX0) / NCS), j = Math.floor((z - NZ0) / NCS); return (i < 0 || j < 0 || i >= NW || j >= NH) ? -1 : j * NW + i; };
@@ -553,7 +717,7 @@ function navSteer(n, pos, goal, speed) {
 }
 
 // ---------- home claiming ----------
-const homes = HOUSES.map(() => ({ owner: null, locked: false }));
+const homes = HOUSES.map(() => ({ owner: null, locked: false, lights: [false, false], paint: [0, 0, 0] }));
 const homeSigns = HOUSES.map(h => {
   const c = document.createElement('canvas'); c.width = 512; c.height = 256; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.45), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
@@ -587,7 +751,7 @@ function drawHomeSign(i) {
   if (!h.owner) {
     x.fillStyle = '#f7f3ea'; x.fillRect(0, 0, w, hh); x.fillStyle = '#c8261e'; x.fillRect(0, 0, w, 96);
     x.fillStyle = '#fff'; x.font = '900 66px system-ui,sans-serif'; x.fillText('FOR SALE', w / 2, 50);
-    x.fillStyle = '#26324d'; x.font = '700 40px system-ui,sans-serif'; x.fillText('Grab this sign', w / 2, 148); x.fillText('to claim it', w / 2, 204);
+    x.fillStyle = '#26324d'; x.font = '900 64px system-ui,sans-serif'; x.fillText('$' + housePrice(i), w / 2, 146); x.font = '700 34px system-ui,sans-serif'; x.fillText('Grab this sign to buy', w / 2, 210);
   } else {
     x.fillStyle = '#' + TEAM[h.owner].toString(16).padStart(6, '0'); x.fillRect(0, 0, w, hh); x.strokeStyle = '#fff'; x.lineWidth = 10; x.strokeRect(12, 12, w - 24, hh - 24);
     x.fillStyle = '#fff'; x.font = '900 60px system-ui,sans-serif'; x.fillText(h.owner === myId() ? 'YOUR HOME' : (h.owner === 'h' ? "BLUE'S HOME" : "GREEN'S HOME"), w / 2, 100);
@@ -595,18 +759,145 @@ function drawHomeSign(i) {
   }
   s.tex.needsUpdate = true;
 }
+// ================= home makeover: paint station + light switches =================
+const PAINT = [
+  [null, 0xf7f3ea, 0xa9cfe8, 0xf3dba6, 0xbcdcb2, 0xf2bba6, 0xcdbfe3, 0x6f7f8f],   // walls (first = original)
+  [null, 0xb5523b, 0x3d4a5c, 0x3f6b4a, 0x4a4f57, 0x6b4a3a, 0x2a2e35, 0x7a4fc0],   // roof
+  [null, 0xc8261e, 0x2a7f8f, 0x253b6e, 0x3f6b4a, 0xe0a020, 0xf4f1ea, 0x2a2e35]    // door
+];
+const PAINT_LAB = ['Walls', 'Roof', 'Door'];
+const origCol = (i, k) => (k === 0 ? SIDING[HOUSES[i].si % SIDING.length] : k === 1 ? ROOFS[HOUSES[i].ri % ROOFS.length] : DOORS[HOUSES[i].si % DOORS.length]).color.getHex();
+const hv = HOUSES.map(() => ({ key: '', lightKey: '', over: null, glow: null, station: null, levers: null }));
+// a house-local point -> world: x across the house, a towards the front door
+const hp3 = (H, x, y, a) => new V3(H.cx + x, y, H.cz + H.face * a);
+function wallStrips(u0, u1, H, holes) {   // pieces of a wall (u along it, 0..H high) with rectangular holes cut out
+  const cuts = [u0, u1]; for (const h of holes) cuts.push(h[0], h[1]); cuts.sort((a, b) => a - b); const out = [];
+  for (let k = 0; k < cuts.length - 1; k++) {
+    const a = cuts[k], b = cuts[k + 1]; if (b - a < 1e-3) continue; const m = (a + b) / 2;
+    const ys = holes.filter(h => m > h[0] && m < h[1]).map(h => [h[2], h[3]]).sort((p, q) => p[0] - q[0]); let y = 0;
+    for (const [y0, y1] of ys) { if (y0 > y) out.push([a, b, y, y0]); y = Math.max(y, y1); } if (y < H) out.push([a, b, y, H]);
+  }
+  return out;
+}
+function paintGeo(i) {
+  const Hs = HOUSES[i], W = 10, D = 8, Hh = 3, o = 0.014, geos = [];
+  const add = (x0, x1, y0, y1, a0, a1) => { const p = hp3(Hs, (x0 + x1) / 2, (y0 + y1) / 2, (a0 + a1) / 2); geos.push(new THREE.BoxGeometry(Math.abs(x1 - x0), y1 - y0, Math.abs(a1 - a0)).translate(p.x, p.y, p.z)); };
+  for (const [a, b, y0, y1] of wallStrips(-W / 2, W / 2, Hh, [[-0.75, 0.75, 0, 2.3], [-3.8, -2.2, 1, 2], [2.2, 3.8, 1, 2]])) add(a, b, y0, y1, D / 2 + o - 0.006, D / 2 + o);
+  for (const [a, b, y0, y1] of wallStrips(-W / 2, W / 2, Hh, [[-3.8, -2.2, 1, 2], [2.2, 3.8, 1, 2]])) add(a, b, y0, y1, -D / 2 - o, -D / 2 - o + 0.006);
+  for (const sx of [-1, 1]) for (const [a, b, y0, y1] of wallStrips(-D / 2, D / 2, Hh, [[-2.7, -1.3, 1, 2], [1.3, 2.7, 1, 2]])) { const x = sx * (W / 2 + o); add(x - 0.003, x + 0.003, y0, y1, a, b); }
+  return mergeGeometries(geos.map(g => g.index ? g.toNonIndexed() : g));
+}
+function houseVisual(i) {
+  const h = homes[i], v = hv[i], Hs = HOUSES[i];
+  camera.getWorldPosition(tv); const near = Math.hypot(Hs.cx - tv.x, Hs.cz - tv.z) < 40;
+  // lights
+  const lk = h.lights.join(',');
+  if (lk !== v.lightKey && (near || v.glow)) {
+    if (!v.glow) {
+      v.glow = [2, -2].map(a => { const g = new THREE.Group(); const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, 0.28), new THREE.MeshBasicMaterial({ color: 0xfff1b8 })); bulb.position.copy(hp3(Hs, 0, 2.93, a)); g.add(bulb);
+        const pool = new THREE.Mesh(new THREE.CircleGeometry(2.4, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false })); pool.position.copy(hp3(Hs, 0, 0.04, a)); g.add(pool);
+        const haze = new THREE.Mesh(new THREE.BoxGeometry(9.4, 2.9, 3.6), new THREE.MeshBasicMaterial({ color: 0xffc46a, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide })); haze.position.copy(hp3(Hs, 0, 1.5, a)); g.add(haze);
+        g.visible = false; scene.add(g); return g; });
+      v.levers = [[-1.3, 1.2, 3.8 - 0.026], [1.0, 1.2, -0.106]].map(([x, y, a], r) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.06, 0.025), N.trim); m.position.copy(hp3(Hs, x, y, a)); scene.add(m); return m; });
+    }
+    v.lightKey = lk; v.glow.forEach((g, r) => { g.visible = h.lights[r]; }); v.levers.forEach((m, r) => { m.rotation.x = (h.lights[r] ? -0.5 : 0.5) * Hs.face * (r ? -1 : 1); });
+  }
+  if (v.levers) v.levers.forEach(m => { m.visible = near; });
+  // paint
+  const pk = h.paint.join(',');
+  if (pk !== v.key) {
+    v.key = pk;
+    if (v.over) { for (const m of v.over) { scene.remove(m); if (m.userData.own) m.geometry.dispose(); m.material.dispose(); } v.over = null; }
+    if (h.paint.some(c => c > 0)) {
+      v.over = [];
+      if (h.paint[0]) { const m = new THREE.Mesh(paintGeo(i), lam({ color: PAINT[0][h.paint[0]] })); m.userData.own = true; v.over.push(m); }
+      if (h.paint[1]) { const m = new THREE.Mesh(roofGeo, lam({ color: PAINT[1][h.paint[1]] })); m.position.set(Hs.cx, 3 + 0.15 + 0.9 + 0.012, Hs.cz); m.scale.set(10.8 / Math.SQRT2 * 1.012, 1.8 * 1.012, 8.8 / Math.SQRT2 * 1.012); v.over.push(m); }
+      if (h.paint[2]) { const a0 = 4 + 0.045, a1 = 4 + 1.305, p = hp3(Hs, 0.72, 1.145, (a0 + a1) / 2); const m = new THREE.Mesh(new THREE.BoxGeometry(0.072, 2.29, 1.27), lam({ color: PAINT[2][h.paint[2]] })); m.userData.own = true; m.position.copy(p); v.over.push(m); }
+      for (const m of v.over) scene.add(m);
+    }
+    if (v.station) drawStation(i);
+  }
+  // paint station (only in owned houses)
+  if (h.owner && !v.station && near) {
+    const st = panel(1.0, 0.75, 512, 384); st.material.depthWrite = true; st.position.copy(hp3(Hs, -0.4, 1.55, 0.1)); st.rotation.y = Hs.face > 0 ? 0 : Math.PI; scene.add(st); v.station = st; drawStation(i);
+  }
+  if (v.station) v.station.visible = !!h.owner && near;
+}
+function drawStation(i) {
+  const st = hv[i].station, h = homes[i]; if (!st) return; const { ctx, c, tex } = st.userData;
+  ctx.clearRect(0, 0, c.width, c.height); ctx.fillStyle = '#23282f'; ctx.beginPath(); ctx.roundRect(4, 4, c.width - 8, c.height - 8, 26); ctx.fill();
+  ctx.fillStyle = '#f2c230'; ctx.font = '800 38px system-ui,sans-serif'; ctx.textBaseline = 'middle'; ctx.fillText('PAINT SHOP', 26, 44);
+  ctx.fillStyle = '#9aa4af'; ctx.font = '500 20px system-ui,sans-serif'; ctx.fillText('touch a color', 300, 46);
+  for (let k = 0; k < 3; k++) {
+    const y = 120 + k * 92; ctx.fillStyle = '#e9edf1'; ctx.font = '700 28px system-ui,sans-serif'; ctx.fillText(PAINT_LAB[k], 22, y);
+    PAINT[k].forEach((col, j) => {
+      const x = 130 + j * 47, cc = col === null ? origCol(i, k) : col;
+      ctx.fillStyle = '#' + cc.toString(16).padStart(6, '0'); ctx.beginPath(); ctx.roundRect(x, y - 20, 40, 40, 8); ctx.fill();
+      if (j === 0) { ctx.strokeStyle = '#ffffff88'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + 6, y + 14); ctx.lineTo(x + 34, y - 14); ctx.stroke(); }
+      if (h.paint[k] === j) { ctx.strokeStyle = '#f2c230'; ctx.lineWidth = 5; ctx.beginPath(); ctx.roundRect(x - 4, y - 24, 48, 48, 10); ctx.stroke(); }
+    });
+  }
+  tex.needsUpdate = true;
+}
+function stationHit(i, px, py) {   // canvas pixel -> paint choice
+  for (let k = 0; k < 3; k++) { const y = 120 + k * 92; if (Math.abs(py - y) > 24) continue; const j = Math.floor((px - 128) / 47); if (j >= 0 && j < PAINT[k].length && px - 128 - j * 47 < 44) return [k, j]; }
+  return null;
+}
+function pressStation(i, px, py) {
+  if (homes[i].owner !== myId()) { setBanner('Only the owner can repaint this house', 2); return false; }
+  const hit = stationHit(i, px, py); if (!hit) return false;
+  doHome('paint', i, { k: hit[0], c: hit[1] }); tone(700, 900, 0.07, 'sine', 0.12); return true;
+}
+function flipSwitch(i, r) { doHome('light', i, { r }); tone(2200, 1500, 0.025, 'square', 0.06); tone(900, 700, 0.03, 'square', 0.04, 0.03); }
+const switchPos = (i, r) => r ? hp3(HOUSES[i], 1.0, 1.2, -0.1) : hp3(HOUSES[i], -1.3, 1.2, 3.79);
+const pokeState = {};
+// hands: poke a switch or a paint swatch (works with a finger tap, no button needed)
+function homeTouch() {
+  camera.getWorldPosition(tv); let hi = -1;
+  for (let i = 0; i < HOUSES.length; i++) if (insideHouse(i, tv)) { hi = i; break; }
+  if (hi < 0) return;
+  for (const s of ['l', 'r']) {
+    if (!renderer.xr.isPresenting) break;
+    handOf(s).getWorldPosition(tv3); const key = s;
+    let touching = null;
+    for (const r of [0, 1]) if (switchPos(hi, r).distanceTo(tv3) < 0.09) touching = 'sw' + r;
+    const st = hv[hi].station;
+    if (!touching && st && st.visible) { const lp = st.worldToLocal(tv3.clone()); if (Math.abs(lp.z) < 0.05 && Math.abs(lp.x) < 0.5 && Math.abs(lp.y) < 0.375) touching = 'st' + Math.floor((lp.x + 0.5) * 512 / 47) + ',' + Math.floor((0.375 - lp.y) * 512 / 92); }
+    if (touching && touching !== pokeState[key]) {
+      if (touching.startsWith('sw')) { flipSwitch(hi, +touching[2]); haptic(s, 0.4, 25); }
+      else { const lp = st.worldToLocal(tv3.clone()); if (pressStation(hi, (lp.x + 0.5) * 512, (0.375 - lp.y) * 512)) haptic(s, 0.5, 30); }
+    }
+    pokeState[key] = touching;
+  }
+}
+// desktop: click a switch or the paint station
+function homeClick() {
+  if (!aim.hit) return false; camera.getWorldPosition(tv); let hi = -1;
+  for (let i = 0; i < HOUSES.length; i++) if (insideHouse(i, tv)) { hi = i; break; }
+  if (hi < 0) return false;
+  for (const r of [0, 1]) if (switchPos(hi, r).distanceTo(aim.point) < 0.3 && tv.distanceTo(aim.point) < 4) { flipSwitch(hi, r); return true; }
+  const st = hv[hi].station;
+  if (st && st.visible) { raycaster.setFromCamera(mouseNDC, camera); const h = raycaster.intersectObject(st, false)[0]; if (h && h.uv && h.distance < 4) { pressStation(hi, h.uv.x * 512, (1 - h.uv.y) * 384); return true; } }
+  return false;
+}
 function nearSign(p, r) { let best = -1, bd = r; HOUSES.forEach((h, i) => { const d = p.distanceTo(h.sign); if (d < bd) { bd = d; best = i; } }); return best; }
-function homeAction(pid, a, i) {   // host decides
+const housePrice = i => HOUSES[i] && Math.abs(HOUSES[i].cz) < 30 ? 300 : 200;   // main-street houses cost more
+function homeAction(pid, a, i, extra = {}) {   // host decides
   const h = homes[i]; if (!h) return;
   if (a === 'claim') {
     if (h.owner === pid) return homeAction(pid, 'unclaim', i);
     if (h.owner) { tellBanner(pid, 'Someone already lives here'); return; }
-    homes.forEach((o, j) => { if (o.owner === pid) { o.owner = null; o.locked = false; applyDoor(j); } });
+    const old = homes.findIndex(o => o.owner === pid), refund = old >= 0 ? homes[old].paid || 0 : 0;
+    if (php[pid].cash + refund < housePrice(i)) { tellBanner(pid, `This house costs $${housePrice(i)}. Do some jobs first!`); return; }
+    if (old >= 0) { const o = homes[old]; o.owner = null; o.locked = false; o.paid = 0; o.paint = [0, 0, 0]; applyDoor(old); if (refund) addCash(pid, refund, 'Sold your old house'); }
+    addCash(pid, -housePrice(i), 'Bought a house'); h.paid = housePrice(i);
     h.owner = pid; h.locked = false; applyDoor(i); emitEv({ e: 'home', who: pid, k: 'claim' });
-  } else if (a === 'unclaim') { if (h.owner !== pid) return; h.owner = null; h.locked = false; applyDoor(i); emitEv({ e: 'home', who: pid, k: 'unclaim' }); }
+  } else if (a === 'unclaim') { if (h.owner !== pid) return; const r = h.paid || 0; h.owner = null; h.locked = false; h.paid = 0; h.paint = [0, 0, 0]; applyDoor(i); if (r) addCash(pid, r, 'Sold your house'); emitEv({ e: 'home', who: pid, k: 'unclaim' }); }
+  else if (a === 'paint') { if (h.owner !== pid) return; const k = THREE.MathUtils.clamp(extra.k | 0, 0, 2), c = THREE.MathUtils.clamp(extra.c | 0, 0, PAINT[k].length - 1); h.paint[k] = c; }
+  else if (a === 'light') { const r = extra.r ? 1 : 0; h.lights[r] = !h.lights[r]; }
   else if (a === 'lock') { if (h.owner !== pid) return; h.locked = !h.locked; applyDoor(i); emitEv({ e: 'home', who: pid, k: h.locked ? 'locked' : 'unlocked' }); }
 }
-function doHome(a, i) { if (i < 0) return; if (isHost()) homeAction('h', a, i); else send({ t: 'home', a, h: i }); }
+function doHome(a, i, extra = {}) { if (i < 0) return; if (isHost()) homeAction('h', a, i, extra); else send({ t: 'home', a, h: i, k: extra.k, c: extra.c, r: extra.r }); }
 function goHome() {
   const i = myHome(); if (i < 0 || myRide()) return; const L = HOUSES[i].living;
   tv3.copy(camera.position).applyAxisAngle(UP, rig.rotation.y); rig.position.set(L.x - tv3.x, 0, L.z - tv3.z); pv.set(0, 0, 0); closeMenu(); setBanner('Home sweet home', 1.5);
@@ -635,13 +926,20 @@ function playerPhysics(dt) {
     rig.position.x += pv.x * dt; rig.position.z += pv.z * dt;
   }
 }
+function onGround() { camera.getWorldPosition(tv); return pv.y <= 0.01 && rig.position.y <= groundAt(tv.x, tv.z, rig.position.y + 1.0) + 0.05; }
+function jump() {
+  if (myRide() || php[myId()].ko > 0 || !onGround()) return false;
+  pv.y = moon ? 3.2 : 4.4; rig.position.y += 0.03; tone(300, 420, 0.08, 'sine', 0.06); return true;
+}
+const nearJeep = () => { camera.getWorldPosition(tv); return objs.some(o => o.car && tv.distanceTo(o.mesh.position) < 3.8); };
+function aButton() { if (myRide() || nearJeep()) carButton(); else jump(); }
 function fallHurt(a) { if (isHost()) hurtPlayer('h', a, _gp.set(0, 0, 0), null); else send({ t: 'fall', a }); }
 function collideWalls() {
   for (let it = 0; it < 2; it++) {
     camera.getWorldPosition(tv); const r = 0.28;
     const lockedDoors = []; homes.forEach((h, i) => { if (h.locked && h.owner !== myId()) lockedDoors.push(doors[i].box); });
     for (const w of lockedDoors.length ? walls2D.concat(lockedDoors) : walls2D) {
-      if (tv.x < w.x0 - r || tv.x > w.x1 + r || tv.z < w.z0 - r || tv.z > w.z1 + r) continue;
+      if (tv.x < w.x0 - r || tv.x > w.x1 + r || tv.z < w.z0 - r || tv.z > w.z1 + r || rig.position.y > w.y1 - 0.3) continue;
       const cx = Math.max(w.x0, Math.min(tv.x, w.x1)), cz = Math.max(w.z0, Math.min(tv.z, w.z1));
       let dx = tv.x - cx, dz = tv.z - cz; const d = Math.hypot(dx, dz);
       if (d >= r) continue;
@@ -693,11 +991,15 @@ const K = {
   dummy:    { lab: 'Training dummy', s: 'npc', h: [0.28, 0.86, 0.2], m: 70, npc: 'dummy' },
   neighbor: { lab: 'Neighbor', s: 'npc', h: [0.28, 0.86, 0.2], m: 65, npc: 'neighbor' },
   police:   { lab: 'Police officer', s: 'npc', h: [0.28, 0.86, 0.2], m: 80, npc: 'police' },
+  clerk:    { lab: 'Store clerk', s: 'npc', h: [0.28, 0.86, 0.2], m: 65, npc: 'clerk' },
+  cashwad:  { lab: 'Cash', s: 'box', h: [0.08, 0.025, 0.045], m: 0.2, mat: 'cash' },
   soda:     { lab: 'Soda', s: 'cyl', r: 0.033, hh: 0.062, m: 0.35, food: 10 },
   chips:    { lab: 'Chips', s: 'box', h: [0.07, 0.1, 0.03], m: 0.15, food: 10 },
   burger:   { lab: 'Burger', s: 'cyl', r: 0.062, hh: 0.045, m: 0.25, food: 25 },
   donut:    { lab: 'Donut', s: 'cyl', r: 0.07, hh: 0.025, m: 0.1, food: 15 },
   candy:    { lab: 'Candy bar', s: 'box', h: [0.065, 0.015, 0.022], m: 0.06, food: 8 },
+  cashbag:  { lab: 'Money bag', s: 'box', h: [0.16, 0.2, 0.16], m: 4, loot: 150 },
+  parcel:   { lab: 'Delivery box', s: 'box', h: [0.18, 0.12, 0.18], m: 2, mat: 'parcel' },
   pizza:    { lab: 'Pizza slice', s: 'box', h: [0.085, 0.012, 0.075], m: 0.15, food: 20 },
   coffee:   { lab: 'Coffee', s: 'cyl', r: 0.04, hh: 0.065, m: 0.3, food: 12 },
   car:      { m: 180 }
@@ -712,6 +1014,7 @@ const CAT_ITEMS = {
   dev: ['gun']
 };
 const MENU = Object.values(CAT_ITEMS).flat();
+queueMicrotask(() => { sel = MENU.indexOf('crate'); });
 const MLAB = { tower: 'Crate tower', car: 'Jeep', dominoes: 'Domino line' };
 const MCOL = { gun: '#3a3f45', axe: '#b5523b', katana: '#d8dde3', spear: '#a77b4f', crowbar: '#8a1f1f', golf: '#9aa4af', shield: '#2f6fd0', pizza: '#f2c230', coffee: '#8a6240', chips: '#e8b923', donut: '#f29fc0', candy: '#6b3a1f', pin: '#f1efe9', neighbor: '#3f7fd0', burger: '#b8743a', soda: '#d0312d', bat: '#c69c6d', sword: '#c9d1d9', hammer: '#3a3f45', pan: '#2b2f36', bot: '#ff6a1a', dummy: '#c9a77a',crate: '#a7743f', bigcrate: '#8a5d30', barrel: '#2f5d86', ball: '#e2552b', bigball: '#8a8780', plank: '#c69c6d', pin: '#f1efe9', cone: '#f26a1b', dominoes: '#f3f3f3', tower: '#a7743f', ramp: '#f2c230', car: '#b3261e' };
 const geoCache = {};
@@ -750,13 +1053,22 @@ function disposeBaked(obj) { obj.traverse(o => { if (o.isMesh && o.material === 
 function buildMesh(kind, id) {
   if (kind === 'car') return bakeGroup(buildCarMesh(id));
   if (K[kind].food) return bakeGroup(buildFood(kind, id || 0));
+  if (kind === 'cashbag') {
+    const g = new THREE.Group(), sack = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), M.bag); sack.scale.set(1, 0.95, 0.95); sack.position.y = -0.04; g.add(sack);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.1, 10), M.bag); neck.position.y = 0.14; g.add(neck);
+    const tie = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.014, 6, 14).rotateX(Math.PI / 2), M.gold); tie.position.y = 0.13; g.add(tie);
+    for (const z of [0.158, -0.158]) { const d = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.012), M.dollar); d.position.set(0, -0.03, z); g.add(d); }
+    return bakeGroup(g);
+  }
   if (K[kind].s === 'wpn') return bakeGroup(buildWeapon(kind));
-  if (K[kind].s === 'npc') return kind === 'neighbor' ? buildNeighbor(id || 0) : kind === 'police' ? buildPolice(id || 0) : buildNpc(kind);
+  if (K[kind].s === 'npc') return kind === 'neighbor' ? buildNeighbor(id || 0) : kind === 'clerk' ? buildNeighbor(id || 0, true) : kind === 'police' ? buildPolice(id || 0) : buildNpc(kind);
   const k = K[kind], m =new THREE.Mesh(geoOf(kind), kind === 'ramp' ? rampMats : M[k.mat]);
   m.castShadow = m.receiveShadow = true;
   const band = (r1, r2, h, y, mat) => { const b = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, 16), mat); b.position.y = y; m.add(b); };
   if (kind === 'pin') { band(0.092, 0.092, 0.04, 0.13, M.red); band(0.092, 0.092, 0.02, 0.07, M.red); }
   if (kind === 'cone') band(0.088, 0.115, 0.08, 0.0, M.white);
+  if (kind === 'cashwad') { const t = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.054, 0.094), M.band); m.add(t); }
+  if (kind === 'parcel') { const t = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.245, 0.07), M.tape); m.add(t); const t2 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.245, 0.37), M.tape); m.add(t2); }
   if (kind === 'barrel') { band(0.31, 0.31, 0.04, 0.25, M.metal); band(0.31, 0.31, 0.04, -0.25, M.metal); }
   if (m.children.length) { const grp = new THREE.Group(); grp.add(m); return bakeGroup(grp); }
   return m;
@@ -828,6 +1140,7 @@ function buildFood(kind, id) {
 
 // ---------- weapons (long axis = local Y, handle at the bottom) ----------
 M.steel = std({ color: 0xc9d1d9, roughness: 0.25, metalness: 0.9 });
+M.parcel = std({ color: 0xc49a6c, roughness: 0.9 }); M.cash = std({ color: 0x5fae5a, roughness: 0.8 }); M.band = std({ color: 0xf4f1ea, roughness: 0.6 }); M.bag = std({ color: 0xcdb98a, roughness: 0.95 }); M.gold = std({ color: 0xe0b23a, roughness: 0.3, metalness: 0.7 }); M.dollar = std({ color: 0x2f8f4a, roughness: 0.6 }); M.tape = std({ color: 0xece2c6, roughness: 0.6 });
 M.grip = std({ color: 0x1c1c1e, roughness: 0.9 });
 function buildWeapon(kind) {
   const g = new THREE.Group();
@@ -890,7 +1203,7 @@ function limbPivot(g, x, y, r, len, mat, endMat, endScale) {
 const sphere1 = new THREE.SphereGeometry(1, 14, 10);
 function blob(g, mat, x, y, z, sx, sy, sz) { const m = new THREE.Mesh(sphere1, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; g.add(m); return m; }
 function wrapNpc(inner) { const outer = new THREE.Group(); outer.add(inner); outer.userData = { ...inner.userData, inner }; return outer; }
-function buildNeighbor(id) {
+function buildNeighbor(id, clerk) {
   const p = (a, k) => a[(id * k) % a.length], skin = nm(p(SKIN, 1)), shirt = nm(p(SHIRT, 3)), pants = nm(p(PANTS, 5)), hair = nm(p(HAIR, 7));
   const g = new THREE.Group();
   const torso = new THREE.Mesh(cap(0.17, 0.3), shirt); torso.position.y = 0.17; torso.scale.z = 0.72; torso.castShadow = true; g.add(torso);
@@ -900,6 +1213,11 @@ function buildNeighbor(id) {
   const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.1), hair); hairCap.position.set(0, 0.665, -0.012); g.add(hairCap);
   for (const sx of [-1, 1]) { blob(g, M.dark, sx * 0.045, 0.655, 0.11, 0.016, 0.02, 0.012); blob(g, skin, sx * 0.125, 0.64, 0, 0.02, 0.035, 0.02); }
   const smile = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.006, 4, 10, Math.PI), M.dark); smile.rotation.z = Math.PI; smile.position.set(0, 0.6, 0.118); g.add(smile);
+  if (clerk) {   // work apron, name tag and visor
+    const apron = nm(0x2f8f4a), red = nm(0xc8261e);
+    blob(g, apron, 0, 0.06, 0.1, 0.15, 0.24, 0.035); blob(g, nm(0xf4f1ea), 0.07, 0.26, 0.128, 0.035, 0.018, 0.006);
+    blob(g, red, 0, 0.7, 0.0, 0.135, 0.02, 0.135); blob(g, red, 0, 0.7, 0.12, 0.1, 0.01, 0.06);
+  }
   const legs = [limbPivot(g, -0.09, -0.16, 0.065, 0.7, pants, M.dark, [0.065, 0.045, 0.11]), limbPivot(g, 0.09, -0.16, 0.065, 0.7, pants, M.dark, [0.065, 0.045, 0.11])];
   const arms = [limbPivot(g, -0.235, 0.38, 0.05, 0.56, shirt, skin, [0.05, 0.05, 0.05]), limbPivot(g, 0.235, 0.38, 0.05, 0.56, shirt, skin, [0.05, 0.05, 0.05])];
   bakeGroup(g, o => legs.includes(o) || arms.includes(o)); for (const p of [...legs, ...arms]) bakeGroup(p);
@@ -985,7 +1303,7 @@ function addObj(kind, pos, quat, owner, id) {
   }
   if (o.body) o.body.oid = o.id;
   if (K[kind].npc) {
-    const maxHp = K[kind].npc === 'neighbor' ? 60 : K[kind].npc === 'police' ? 120 : 100;
+    const maxHp = K[kind].npc === 'neighbor' || K[kind].npc === 'clerk' ? 60 : K[kind].npc === 'police' ? 120 : 100;
     o.npc = { type: K[kind].npc, max: maxHp, hp: maxHp, scared: 0, stuck: 0, yaw: 2 * Math.atan2(quat.y, quat.w), spd: 0, walk: 0, punch: 0, punchT: 0, struck: false, atk: 1, stun: 0, downT: 0, koT: 0, hitCD: 0 };
     o.bar = makeBar(0.5); o.bar.visible = false;
     if (o.body) { o.body.fixedRotation = true; o.body.allowSleep = false; o.body.linearDamping = 0.1; o.body.updateMassProperties(); o.body.addEventListener('collide', e => npcImpacts.push([o, e.body, Math.abs(e.contact.getImpactVelocityAlongNormal())])); }
@@ -1089,9 +1407,10 @@ function setFrozen(o, f) {
   showFrozen(o);
 }
 function deleteObj(o) { if (!o || o.kind === 'wball' || o.kind === 'seesaw') return; removeObj(o); }
-function backHold(o, slot) { return { op: new V3(), oq: K[o.kind].shield ? new Q() : new Q().setFromAxisAngle(new V3(0, 0, 1), slot === 'bl' ? 0.45 : -0.45).multiply(qX(0.2)) }; }
+const stowable = k => K[k].s === 'wpn' || k === 'parcel' || k === 'cashbag';
+function backHold(o, slot) { return { op: new V3(), oq: K[o.kind].shield || o.kind === 'parcel' || o.kind === 'cashbag' ? new Q() : new Q().setFromAxisAngle(new V3(0, 0, 1), slot === 'bl' ? 0.45 : -0.45).multiply(qX(0.2)) }; }
 function hostStow(pid, s, slot) {
-  const g = grabs[pid][s]; if (!g || K[g.o.kind].s !== 'wpn' || grabs[pid][slot]) return false;
+  const g = grabs[pid][s]; if (!g || !stowable(g.o.kind) || grabs[pid][slot]) return false;
   grabs[pid][s] = null; const b = g.b || g.o.body; grabs[pid][slot] = { o: g.o, b, ...backHold(g.o, slot) }; b.collisionResponse = false; return true;
 }
 function hostDraw(pid, s, slot) { const g = grabs[pid][slot]; if (!g || grabs[pid][s]) return false; startGrab(pid, s, g.o, true); return true; }
@@ -1099,6 +1418,9 @@ function startGrab(pid, s, o, snap, pull) {
   if (o && o.frozen) setFrozen(o, false);
   if (!o || o.static || o.car || !o.body) return;
   const hp = handPose(pid, s); if (!hp) return;
+  if (o.kind === 'parcel' && !php[pid].job && !o.jobFor && s !== 'bl' && s !== 'br') startJob(pid, o);
+  if (o.kind === 'cashbag' && !o.stolen) robBag(pid, o);
+  if (o.kind === 'cashwad') { const v = o.loot || 40; removeObj(o); addCash(pid, v, 'Robbed the register'); crime(pid, 1, 'Store robbery'); return; }
   let body = o.body;
   if (o.npc) {
     if (!o.rag) makeRagdoll(o);
@@ -1228,24 +1550,21 @@ function enterOrExit(pid, head) {
 let spawnStacks = { h: [], g: [] }, spawnOrder = [];
 function populate() {
   const Z = new Q(), flatQ = new Q().setFromAxisAngle(new V3(0, 0, 1), Math.PI / 2);
-  ['bat', 'sword', 'hammer', 'pan'].forEach((k, i) => addObj(k, new V3(-21.2 + i * 0.5, 0.15, 0.6), flatQ, 'w'));
-  addObj('dummy', new V3(-15, 0.88, -1.5), qY(Math.atan2(-5, 3.5)), 'w');
   addObj('car', new V3(-10.3, 0.95, 11), qY(Math.PI), 'w');     // jeeps parked in driveways
   addObj('car', new V3(17.7, 0.95, 11), qY(Math.PI), 'w');
   addObj('car', new V3(-22.3, 0.95, -11), Z, 'w');
   addObj('car', new V3(20, 0.95, -16), Z, 'w');                  // one at the pumps
   addObj('car', new V3(3, 0.95, -74), qY(Math.PI), 'w');          // one on the highway on-ramp
   addObj('car', new V3(-86, 0.95, 92), Z, 'w');                   // one in the Burger Barn lot
-  for (const [x, z] of [[-30, 7.3], [-10, 7.3], [-50, -7.3], [50, 7.3]]) addObj('barrel', new V3(x, 0.46, z), Z, 'w');
-  for (let i = 0; i < 5; i++) addObj('cone', new V3(-36 + i * 1.6, 0.26, 3.5), Z, 'w');
   for (let i = 0; i < 4; i++) addObj('crate', new V3(30.2, 0.31 + (i % 2) * 0.61, -31 - Math.floor(i / 2) * 0.62), Z, 'w');
-  addObj('ball', new V3(-26, 0.36, 9), Z, 'w');
   stockStore();
 }
 // ---------- store shelves restock themselves after things get eaten ----------
 const foodSlots = [];
 function stockStore() {
-  const put = (kind, x, y, z, q) => { const p = new V3(x, y, z), qq = q || new Q(); const o = addObj(kind, p, qq, 'w'); foodSlots.push({ kind, p, q: qq, id: o.id, t: 0 }); };
+  const put = (kind, x, y, z, q) => { const p = new V3(x, y, z), qq = q || new Q(); const o = addObj(kind, p, qq, 'w'); tagShop(o, p); foodSlots.push({ kind, p, q: qq, id: o.id, t: 0 }); };
+  put('parcel', 15.95, 1.0 + K.parcel.h[1] + 0.01, -31.2);
+  for (const b of BANK_BAGS) { put('cashbag', b.x, b.y + K.cashbag.h[1] + 0.01, b.z); foodSlots[foodSlots.length - 1].wait = 150; }
   const flatQ = qX(Math.PI / 2);
   for (const sl of SHOP_SLOTS) { const k = K[sl.kind], up = sl.flat ? k.h[2] : (k.h ? k.h[1] : k.hh); put(sl.kind, sl.x, sl.y + up + 0.015, sl.z, sl.flat ? flatQ : null); }
   const kinds = [['chips', 'chips'], ['candy', 'donut'], ['donut', 'chips']];
@@ -1258,15 +1577,19 @@ function stockStore() {
   for (const y of [0.7, 1.2]) for (const x of [20, 25]) put('soda', x, y + K.soda.hh + 0.01, -39.45);
   for (const x of [14.2, 14.8, 15.4]) put('burger', x, 1.0 + K.burger.hh + 0.01, -31.2);
 }
+const PRICE = { burger: 6, pizza: 5, soda: 2, coffee: 3, chips: 2, donut: 3, candy: 1, bat: 15, golf: 15, hammer: 20, crowbar: 20, axe: 30, shield: 25, sword: 30, pan: 10, katana: 40, spear: 25 };
+const zoneOf = p => SHOP_ZONES.findIndex(z => p.x > z.x0 && p.x < z.x1 && p.z > z.z0 && p.z < z.z1);
+function tagShop(o, at) { if (!PRICE[o.kind]) return; const z = zoneOf(at); if (z >= 0) { o.unpaid = true; o.zone = z; } }
 function restockFood() {
   for (const sl of foodSlots) {
     if (idMap.has(sl.id)) continue;
-    if (!sl.t) sl.t = simT + 25;
-    else if (simT > sl.t) { sl.id = addObj(sl.kind, sl.p, sl.q || new Q(), 'w').id; sl.t = 0; }
+    if (!sl.t) sl.t = simT + (sl.wait || 25);
+    else if (simT > sl.t) { const o = addObj(sl.kind, sl.p, sl.q || new Q(), 'w'); tagShop(o, sl.p); sl.id = o.id; sl.t = 0; }
   }
 }
 function eatFood(pid, o) {
   if (!o || !K[o.kind].food || !idMap.has(o.id)) return;
+  if (o.unpaid) settle(o, pid);
   const p = php[pid], before = p.hp; p.hp = Math.min(100, p.hp + K[o.kind].food);
   for (const s of ['l', 'r']) if (grabs[pid][s]?.o === o) grabs[pid][s] = null;
   removeObj(o); emitEv({ e: 'eat', who: pid, a: Math.round(p.hp - before), f: K[o.kind].lab });
@@ -1308,7 +1631,7 @@ function spawnKind(kind, pos, yaw, owner) {
   } else if (K[kind].s === 'wpn') {
     made.push(addObj(kind, pos, qY(yaw).multiply(new Q().setFromAxisAngle(new V3(0, 0, 1), Math.PI / 2)), owner));
   } else if (K[kind].s === 'npc') {
-    if (objs.filter(o => o.npc).length >= 12) { tellBanner(owner, 'NPC limit reached (12)'); return; }
+    if (objs.filter(o => o.npc && o.kind !== 'clerk' && o.kind !== 'police').length >= 12) { tellBanner(owner, 'NPC limit reached (12)'); return; }
     const fp = freePoint(pos.x, pos.z) || pos; made.push(addObj(kind, new V3(fp.x, 0.9, fp.z), qY(yaw), owner));
   } else made.push(addObj(kind, pos, qY(yaw), owner));
   spawnStacks[owner].push(made); spawnOrder.push(made);
@@ -1374,7 +1697,9 @@ function syncFromBodies() {
 
 // ================= combat (decided on the host) =================
 let simT = 0, pvp = true;
-const php = { h: { hp: 100, ko: 0 }, g: { hp: 100, ko: 0 } }, kos = { h: 0, g: 0 };
+const START_CASH = 150;
+const LICENSE_PRICE = 250;
+const php = { h: { hp: 100, ko: 0, license: false, cash: 150, stars: 0, calm: 0, spawnT: 0, job: null }, g: { hp: 100, ko: 0, license: false, cash: 150, stars: 0, calm: 0, spawnT: 0, job: null } }, kos = { h: 0, g: 0 };
 const headPos = { h: new V3(0, 1.6, 4), g: new V3(2, 1.6, 4) };
 const npcImpacts = [], cool = new Map();
 const isHeld = o => ['h', 'g'].some(p => grabs[p].l?.o === o || grabs[p].r?.o === o || grabs[p].bl?.o === o || grabs[p].br?.o === o);
@@ -1409,8 +1734,9 @@ function hurtPlayer(pid, amt, dir, by, clang) {
   amt = Math.round(amt); p.hp = Math.max(0, p.hp - amt);
   emitEv({ e: 'hit', who: pid, a: amt, d: [r3(dir.x), r3(dir.z)], k: clang ? 'clang' : 'thud' });
   if (p.hp <= 0) {
-    p.ko = 4; if (by && by !== pid && kos[by] !== undefined) kos[by]++;
+    p.ko = 4; p.lastBy = by || null; if (by && by !== pid && kos[by] !== undefined) kos[by]++;
     endGrab(pid, 'l'); endGrab(pid, 'r');
+    for (const x of ['bl', 'br']) { const g = grabs[pid][x]; if (g && g.o.kind === 'cashbag') { grabs[pid][x] = null; (g.b || g.o.body).collisionResponse = true; } }
     emitEv({ e: 'ko', who: pid, by: by || '' });
   }
 }
@@ -1520,8 +1846,14 @@ function hurtNpc(o, amt, dir, by, clang) {
   knockDown(o, dir);
   emitEv({ e: 'thud', k: clang ? 'clang' : 'thud' });
   if (n.hp <= 0) { n.koT = 7; if (by && kos[by] !== undefined) kos[by]++; emitEv({ e: 'botko', by: by || '' }); }
+  if (by === 'h' || by === 'g') {
+    if (n.type === 'clerk') { if (!n.assaulted) { n.assaulted = true; crime(by, 1, 'Assaulted a clerk'); say(o, n.hp > 0 ? "Hey! I'm calling the cops!" : 'Ugh...'); } }
+    else if (n.type === 'neighbor') { if (n.hp > 0 && cooled('ouch' + o.id, 4)) say(o, NB_OUCH[(Math.random() * NB_OUCH.length) | 0], false); if (!n.assaulted) { n.assaulted = true; crime(by, 1, 'Assault'); } else if (n.hp <= 0) crime(by, 1, 'Knocked out a neighbor'); }
+    else if (n.type === 'police') { if (n.stop) { releaseStop(o, true); n.stop = null; n.target = by; say(o, 'Assaulting an officer?!'); } if (cooled('cop' + by, 4)) crime(by, 1, 'Attacked an officer'); }
+    else if (n.type === 'bot' && n.hp <= 0) addCash(by, 20, 'Bot bounty');
+  }
 }
-const NB_LINES = [{ a: 'x', v: 7, lo: -90, hi: 90 }, { a: 'x', v: -7, lo: -90, hi: 90 }, { a: 'x', v: 53, lo: -90, hi: 90 }, { a: 'x', v: -53, lo: -90, hi: 90 }, { a: 'x', v: 67, lo: -90, hi: 90 }, ...SX.flatMap(c => [{ a: 'z', v: c + 7, lo: -52, hi: 52 }, { a: 'z', v: c - 7, lo: -52, hi: 52 }])];
+const NB_LINES = [{ a: 'x', v: 8.2, lo: -300, hi: -176 }, { a: 'x', v: -8.2, lo: -300, hi: -200 }, ...[-212.5, -197.5, -267.5, -252.5].map(v => ({ a: 'z', v, lo: -66, hi: 66 })), { a: 'x', v: 7, lo: -90, hi: 90 }, { a: 'x', v: -7, lo: -90, hi: 90 }, { a: 'x', v: 53, lo: -90, hi: 90 }, { a: 'x', v: -53, lo: -90, hi: 90 }, { a: 'x', v: 67, lo: -90, hi: 90 }, ...SX.flatMap(c => [{ a: 'z', v: c + 7, lo: -52, hi: 52 }, { a: 'z', v: c - 7, lo: -52, hi: 52 }])];
 function linePoint(l, t) { return l.a === 'x' ? new V3(t, 0, l.v) : new V3(l.v, 0, t); }
 function pickGoal(n, p) {
   if (Math.random() < 0.3 && POI.length) { const q = POI[(Math.random() * POI.length) | 0]; if (!(q.h !== undefined && homes[q.h].locked)) { n.goal = freePoint(q.x, q.z); return; } }
@@ -1533,24 +1865,82 @@ function pickGoal(n, p) {
   }
   n.goal = freePoint(p.x + (Math.random() - 0.5) * 10, p.z + (Math.random() - 0.5) * 10);
 }
+const GREET = ['Hi! Welcome in!', 'Let me know if you need anything.', 'Hey there! Great deals today.', 'Welcome! Pay on your way out.'];
+function clerkStep(o) {
+  const n = o.npc, b = o.body, pos = b.position, R = REGISTERS[n.reg]; let vx = 0, vz = 0, want = R ? R.yaw : n.yaw;
+  if (n.stun > 0) n.stun -= FIX;
+  else if (R) {
+    const dx = R.px - pos.x, dz = R.pz - pos.z, d = Math.hypot(dx, dz);
+    if (d > 0.35) { [vx, vz] = navSteer(n, pos, { x: R.px, z: R.pz }, Math.min(1.3, d * 2)); want = Math.atan2(vx, vz); }
+    let tgt = null, bd = 6, armed = null;
+    for (const p of ['h', 'g']) {
+      if (!alive(p)) continue; const h = headPos[p], dd = Math.hypot(h.x - pos.x, h.z - pos.z); if (dd < bd) { bd = dd; tgt = h; }
+      if (dd < 2.8 && ['l', 'r'].some(s => { const g = grabs[p][s]; return g && K[g.o.kind].s === 'wpn' && !K[g.o.kind].shield; })) armed = p;
+      if (dd < 4.5 && allCalm() && cooled('greet' + o.id + p, 45)) say(o, GREET[(Math.random() * GREET.length) | 0], false);
+    }
+    if (tgt && d <= 0.35) want = Math.atan2(tgt.x - pos.x, tgt.z - pos.z);
+    // threatened with a weapon: hands up, then they open the register
+    if (armed && !n.gaveUp) { if (!n.fear) say(o, "Whoa! Please don't hurt me!"); n.fear = (n.fear || 0) + FIX; if (n.fear > 1.6) { n.gaveUp = armed; say(o, 'Okay, okay! Take it!'); openRegister(n.reg); } }
+    else if (!armed) n.fear = Math.max(0, (n.fear || 0) - FIX * 0.5);
+  }
+  const da = ((want - n.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI; n.yaw += da * Math.min(1, FIX * 5);
+  if (n.stun <= 0) { b.velocity.x = vx; b.velocity.z = vz; }
+  n.spd = Math.hypot(b.velocity.x, b.velocity.z); n.punch = n.fear > 0.2 ? -1 : 0;
+  b.quaternion.setFromEuler(0, n.yaw, 0); b.angularVelocity.set(0, 0, 0);
+}
+// the register pops open when the clerk is knocked out or gives up: a stack of cash appears on the counter
+function openRegister(i) {
+  const R = REGISTERS[i]; if (!R || R.cd > 0) return;
+  R.cd = 90; const o = addObj('cashwad', new V3(R.cx, R.cy + K.cashwad.h[1] + 0.02, R.cz), qY(Math.random() * 0.6 - 0.3), 'w'); o.loot = R.value; o.reg = i;
+}
+function hostRegisters(st) {
+  for (let i = 0; i < REGISTERS.length; i++) {
+    const R = REGISTERS[i]; if (R.cd > 0) R.cd -= st;
+    const c = R.clerk && idMap.has(R.clerk.id) ? R.clerk : null;
+    if (c && c.npc.hp <= 0 && !c.npc.robbed) { c.npc.robbed = true; openRegister(i); }
+    if (!c) { R.clerk = null; R.back = (R.back ?? 0) - st; if (R.back <= 0) { R.clerk = addObj('clerk', new V3(R.px, 0.9, R.pz), qY(R.yaw), 'w'); R.clerk.npc.reg = i; R.clerk.npc.yaw = R.yaw; R.back = 60; } }
+  }
+}
+function chat(o) {   // small talk with a nearby player, only when nobody is in trouble
+  const n = o.npc; n.chatT = (n.chatT ?? Math.random()) - FIX; if (n.chatT > 0) return; n.chatT = 0.5;
+  if (!allCalm() || n.assaulted) return;
+  for (const p of ['h', 'g']) {
+    if (!alive(p)) continue; const h = headPos[p], pos = o.body.position;
+    if (Math.hypot(h.x - pos.x, h.z - pos.z) < 3.5 && cooled('hi' + o.id + p, 45) && Math.random() < 0.6) { say(o, NB_HI[(Math.random() * NB_HI.length) | 0], false); n.idle = Math.max(n.idle, 1.5); n.yaw = Math.atan2(h.x - pos.x, h.z - pos.z); return; }
+  }
+}
 function neighborStep(o) {
   const n = o.npc, b = o.body, pos = b.position; let vx = 0, vz = 0, want = n.yaw, trying = false;
+  if (n.stopBy) {   // stopped by the police: hands up, face the officer, or walk along when arrested
+    const cop = idMap.get(n.stopBy);
+    if (!cop || !cop.npc || cop.npc.gone || cop.npc.hp <= 0 || (!n.stopped && !n.follow)) { n.stopBy = 0; n.stopped = n.follow = false; }
+    else {
+      const cp = cop.body.position, dx = cp.x - pos.x, dz = cp.z - pos.z, d = Math.hypot(dx, dz);
+      if (n.follow && d > 1.7) { [vx, vz] = navSteer(n, pos, { x: cp.x, z: cp.z }, Math.min(2.6, d * 1.3)); want = Math.atan2(vx, vz); } else want = Math.atan2(dx, dz);
+      const da = ((want - n.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI; n.yaw += da * Math.min(1, FIX * 5);
+      if (n.stun <= 0) { b.velocity.x = vx; b.velocity.z = vz; } else n.stun -= FIX;
+      n.spd = Math.hypot(b.velocity.x, b.velocity.z); n.punch = n.follow ? -0.5 : -1;
+      b.quaternion.setFromEuler(0, n.yaw, 0); b.angularVelocity.set(0, 0, 0); return;
+    }
+  }
   if (n.stun > 0) n.stun -= FIX;
   else if (n.scared > 0) {
     n.scared -= FIX; n.fleeT = (n.fleeT || 0) - FIX;
     if (!n.flee || n.fleeT <= 0) {
       let near = null, bd = 1e9;
       for (const pid of ['h', 'g']) if (alive(pid)) { const h = headPos[pid], d = Math.hypot(h.x - pos.x, h.z - pos.z); if (d < bd) { bd = d; near = h; } }
+      const chaser = n.fleeFrom ? idMap.get(n.fleeFrom) : null; if (chaser && chaser.body) near = chaser.body.position; else n.fleeFrom = 0;
       const ax = near ? pos.x - near.x : Math.random() - 0.5, az = near ? pos.z - near.z : Math.random() - 0.5, L = Math.hypot(ax, az) || 1;
       n.flee = freePoint(pos.x + ax / L * 15, pos.z + az / L * 15) || { x: pos.x, z: pos.z }; n.fleeT = 2;
     }
-    [vx, vz] = navSteer(n, pos, n.flee, 3.2); trying = true;
+    [vx, vz] = navSteer(n, pos, n.flee, 2.6); trying = true;   // a bit slower than you (3 m/s)
     n.goal = null; n.idle = 0;
-  } else if (n.idle > 0) n.idle -= FIX;
+  } else if (n.idle > 0) { n.idle -= FIX; chat(o); }
   else {
+    chat(o);
     if (!n.goal) { pickGoal(n, pos); n.stuckN = 0; }
     if (n.goal && Math.hypot(n.goal.x - pos.x, n.goal.z - pos.z) < 0.7) { n.goal = null; n.path = null; n.idle = 1.5 + Math.random() * 4; }
-    else if (n.goal) { [vx, vz] = navSteer(n, pos, n.goal, 1.1); trying = true; }
+    else if (n.goal) { [vx, vz] = navSteer(n, pos, n.goal, 2.2); trying = true; }
   }
   if (trying) {
     want = Math.atan2(vx, vz);
@@ -1591,10 +1981,15 @@ function toggleAuto(which) {
   setBanner(t, 2.2); send({ t: 'msg', x: t });
 }
 function policeStep(o) {
+  if (o.npc.stop) { stopStep(o); return; }
   const n = o.npc, b = o.body, pos = b.position;
   let tp = null, tpid = null, tnpc = null, guard = false;
   if (n.leaving) { /* job done: stand down and wait to leave */ }
-  else if (n.target) { if (alive(n.target)) { tpid = n.target; tp = headPos[tpid]; } }
+  else if (n.target) {
+    tpid = n.target; tp = headPos[tpid];
+    n.talkT = (n.talkT ?? 1 + Math.random() * 2) - FIX;
+    if (n.talkT <= 0) { n.talkT = 5 + Math.random() * 4; if (Math.hypot(tp.x - pos.x, tp.z - pos.z) < 25) { const L = seatOf(tpid) ? COP_CAR : COP_CHASE; say(o, L[(Math.random() * L.length) | 0], false); } }
+  }
   else {   // nobody else to arrest: deal with brawler bots near the caller, otherwise escort the caller
     let bd = 40; for (const x of objs) if (x.npc && x.npc.type === 'bot' && x.npc.hp > 0 && x.body && !x.rag) { const d = Math.hypot(x.body.position.x - pos.x, x.body.position.z - pos.z); if (d < bd) { bd = d; tnpc = x; } }
     if (tnpc) tp = tnpc.body.position; else if (n.caller && alive(n.caller)) { tp = headPos[n.caller]; guard = true; }
@@ -1604,13 +1999,16 @@ function policeStep(o) {
     n.punchT -= FIX; n.punch = Math.sin(Math.PI * Math.min(1, 1 - n.punchT / 0.42));
     if (!n.struck && n.punchT < 0.2 && tp) {
       n.struck = true; const d = Math.hypot(tp.x - pos.x, tp.z - pos.z), dir = tv3.set(tp.x - pos.x, 0, tp.z - pos.z).normalize();
-      if (d < 1.5) { if (tpid) hurtPlayer(tpid, 12, dir, null); else if (tnpc) hurtNpc(tnpc, 20, dir.clone(), n.caller); }
+      if (d < 1.5) { if (tpid) hurtPlayer(tpid, 10 + 2 * (php[tpid].stars || 0), dir, null); else if (tnpc) hurtNpc(tnpc, 20, dir.clone(), n.caller); }
     }
   } else n.punch = 0;
   if (n.stun > 0) n.stun -= FIX;
   else if (tp) {
     const dx = tp.x - pos.x, dz = tp.z - pos.z, d = Math.hypot(dx, dz) || 1; let want = Math.atan2(dx, dz);
-    if (d > (guard ? 2.5 : 1.0)) { [vx, vz] = navSteer(n, pos, tp, d > 4 ? 3.6 : 2.6); want = Math.atan2(vx, vz); }
+    if (d > (guard ? 2.5 : tpid && seatOf(tpid) ? 2.0 : 1.0)) { [vx, vz] = navSteer(n, pos, tp, tpid ? (d > 4 ? 7.6 : 3.4) : (d > 4 ? 3.6 : 2.6)); /* chasing a player: faster than your sprint */ want = Math.atan2(vx, vz); }
+    else if (tpid && seatOf(tpid)) {   // suspect parked in a jeep: drag them out
+      const cur = seatOf(tpid); if (cur.o.body.velocity.length() < 2.5 && cooled('pull' + tpid, 1)) { enterOrExit(tpid); tellBanner(tpid, 'Pulled out of your jeep!'); }
+    }
     else if (!guard && n.atk <= 0 && n.punchT <= 0) { n.punchT = 0.42; n.struck = false; n.atk = 0.8; }
     const da = ((want - n.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI; n.yaw += da * Math.min(1, FIX * 6);
   }
@@ -1618,11 +2016,123 @@ function policeStep(o) {
   n.spd = Math.hypot(b.velocity.x, b.velocity.z);
   b.quaternion.setFromEuler(0, n.yaw, 0); b.angularVelocity.set(0, 0, 0);
 }
-const policeOut = () => objs.some(o => o.kind === 'police' && o.npc && !o.npc.gone);
+// ---------- random police stops: an officer walks up to a neighbor, they talk, then a warning, an arrest or a chase ----------
+const STOP_LINES = {
+  open: ['Excuse me! Hold it right there.', 'Hey you! Stop right there.', 'Evening. Got a minute?', 'Hands where I can see them!'],
+  reply: ["Officer, I didn't do anything!", "What's this about?", 'Uh oh...', 'Is there a problem?'],
+  why: ['We got a report of a stolen garden gnome.', 'You match the description of a snack thief.', "Someone's been jaywalking around here.", 'License and ID, please.'],
+  excuse: ['That gnome was already like that!', 'I can explain!', 'This is a big misunderstanding!', 'Do I look like a criminal?'],
+  warn: ["Alright, you're free to go.", 'Just a warning this time. Stay out of trouble.'], thanks: ['Phew. Thanks, officer!', 'Have a good one!'],
+  arrest: ["You're coming with me.", "You're under arrest!"], sad: ['Aw, man...', 'I want my lawyer!'],
+  run: ['Not today!', "You'll never catch me!"], chase: ['Hey! Get back here!', 'Stop! Police!'], got: ['Gotcha!', 'Nice try.'], lost: ['Ugh. Lost him.']
+};
+const pickLine = k => STOP_LINES[k][(Math.random() * STOP_LINES[k].length) | 0];
+// one voice at a time, everywhere: important lines wait their turn, small talk is skipped if someone is already talking
+let talkUntil = 0; const talkQ = [];
+const talkLen = t => 1.1 + t.length * 0.075;
+function say(o, text, important = true) {
+  if (!o || !idMap.has(o.id)) return false;
+  if (simT >= talkUntil && !talkQ.length) { speakNow(o, text); return true; }
+  if (important && talkQ.length < 4) talkQ.push({ id: o.id, text, t: simT });
+  return false;
+}
+function speakNow(o, text) { talkUntil = simT + talkLen(text); emitEv({ e: 'say', id: o.id, t: text, c: o.kind === 'police' ? 1 : 0 }); }
+function talkTick() {
+  while (talkQ.length && simT - talkQ[0].t > 6) talkQ.shift();   // too late to matter
+  if (simT < talkUntil || !talkQ.length) return;
+  const q = talkQ.shift(), o = idMap.get(q.id); if (o && o.npc && o.npc.hp > 0) speakNow(o, q.text);
+}
+const COP_CHASE = ['Hey, get back here!', 'Stop! Police!', 'Freeze!', "You can't run forever!", 'Hands where I can see them!', 'Stop right there!'];
+const COP_CAR = ['Pull over!', 'Step out of the vehicle!', 'Pull over, now!'];
+const NB_HI = ['Hey, how are you?', 'Nice day, huh?', 'Hi neighbor!', "How's it going?", 'Lovely weather today.', 'Have a good one!', 'Hey there!', 'Morning!'];
+const NB_OUCH = ['Ow! What was that for?', 'Hey! Quit it!', 'Help!', 'Ouch!'];
+const allCalm = () => !php.h.stars && !php.g.stars;
+let stopT = 35 + Math.random() * 30;
+function devStop() {   // dev tools: start a stop near you right away (brings a neighbor if there's none around)
+  let nb = stopCandidate(45);
+  if (!nb) { const h = headPos.h; const q = freePoint(h.x + 6, h.z + 4); if (!q) return; nb = addObj('neighbor', new V3(q.x, 0.9, q.z), qY(0), 'auto'); }
+  startStop(nb);
+}
+function hostStops(dt) {
+  talkTick();
+  stopT -= dt; if (stopT > 0) return; stopT = 55 + Math.random() * 55;
+  if (objs.some(o => o.kind === 'police' && o.npc && o.npc.stop && !o.npc.gone)) return;
+  const nb = stopCandidate(60); if (nb) startStop(nb);
+}
+function stopCandidate(range) {
+  const ok = objs.filter(o => o.kind === 'neighbor' && o.npc && o.npc.hp > 0 && !o.rag && !(o.npc.getP > 0) && !(o.npc.scared > 0) && !o.npc.stopBy && !isHeld(o)
+    && ['h', 'g'].some(p => (p === 'h' || (conn && conn.open)) && Math.hypot(headPos[p].x - o.body.position.x, headPos[p].z - o.body.position.z) < range));
+  return ok[(Math.random() * ok.length) | 0] || null;
+}
+function startStop(nb) {
+  const p = nb.body.position;
+  for (let k = 0; k < 20; k++) {
+    const a = Math.random() * Math.PI * 2, r = 14 + Math.random() * 8, q = freePoint(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r); if (!q) continue;
+    const yaw = Math.atan2(p.x - q.x, p.z - q.z), o = addObj('police', new V3(q.x, 0.9, q.z), qY(yaw), 'auto');
+    const r2 = Math.random(); o.npc.stop = { id: nb.id, phase: 'walk', t: 0, said: 0, out: r2 < 0.5 ? 'warn' : r2 < 0.8 ? 'arrest' : 'run' };
+    o.npc.life = 90; o.npc.yaw = yaw; return o;
+  }
+  return null;
+}
+function releaseStop(o, flee) {
+  const nb = idMap.get(o.npc.stop?.id); if (!nb || !nb.npc) return;
+  nb.npc.stopBy = 0; nb.npc.stopped = nb.npc.follow = false; nb.npc.punch = 0; if (flee) { nb.npc.scared = 6; nb.npc.flee = null; }
+}
+function awayPoint(pos, r) { for (let k = 0; k < 12; k++) { const a = Math.random() * Math.PI * 2, q = freePoint(pos.x + Math.cos(a) * r, pos.z + Math.sin(a) * r); if (q) return q; } return { x: pos.x, z: pos.z }; }
+function stopStep(o) {
+  const n = o.npc, st = n.stop, b = o.body, pos = b.position, nb = idMap.get(st.id), nn = nb && nb.npc;
+  st.t += FIX; let vx = 0, vz = 0, want = n.yaw; n.punch = 0;
+  const lose = !nb || !nn || nn.hp <= 0 || nn.gone;
+  if (lose && st.phase !== 'leave') { st.phase = 'leave'; st.t = 0; st.away = awayPoint(pos, 25); }
+  const np = lose ? null : nb.body.position, d = np ? Math.hypot(np.x - pos.x, np.z - pos.z) : 99;
+  const lines = (list) => { for (const [at, who, key] of list) if (st.said < at && st.t >= at) { st.said = at; say(who === 'c' ? o : nb, pickLine(key)); } };
+  if (n.stun > 0) n.stun -= FIX;
+  else if (st.phase === 'walk') {
+    if (d < 9 && !nn.stopBy) { nn.stopBy = o.id; nn.stopped = true; nn.goal = null; nn.path = null; say(o, pickLine('open')); }
+    if (d > 1.6) { [vx, vz] = navSteer(n, pos, np, d > 5 ? 2.6 : 1.6); want = Math.atan2(vx, vz); }
+    else { st.phase = 'talk'; st.t = 0; st.said = 0; }
+    if (st.t > 30) { releaseStop(o); st.phase = 'leave'; st.t = 0; st.away = awayPoint(pos, 25); }
+  } else if (st.phase === 'talk') {
+    want = Math.atan2(np.x - pos.x, np.z - pos.z); n.punch = 0.2 + 0.12 * Math.sin(st.t * 3);   // a little gesturing
+    if (!nn.stopBy) { nn.stopBy = o.id; nn.stopped = true; }
+    lines([[0.6, 'n', 'reply'], [3.2, 'c', 'why'], [6, 'n', 'excuse']]);
+    if (st.t > 9) {
+      st.t = 0; st.said = 0;
+      if (st.out === 'warn') { say(o, pickLine('warn')); releaseStop(o); st.phase = 'leave'; st.away = awayPoint(pos, 25); st.thank = 1; }
+      else if (st.out === 'arrest') { say(o, pickLine('arrest')); nn.stopped = false; nn.follow = true; st.phase = 'escort'; st.away = awayPoint(pos, 30); st.sad = 1; }
+      else { say(nb, pickLine('run')); releaseStop(o, true); nn.fleeFrom = o.id; st.phase = 'chase'; }
+    }
+  } else if (st.phase === 'chase') {
+    if (st.said < 1 && st.t > 1) { st.said = 1; say(o, pickLine('chase')); }
+    if (d < 1.3 && !nb.rag && !(nn.getP > 0)) {
+      hurtNpc(nb, 12, tv3.set(np.x - pos.x, 0, np.z - pos.z).normalize().clone(), null); say(o, pickLine('got'));
+      nn.fleeFrom = 0; nn.scared = 0; nn.stopBy = o.id; nn.stopped = false; nn.follow = true; st.phase = 'escort'; st.t = 0; st.away = awayPoint(pos, 30); st.sad = 1;
+    } else if (st.t > 20) { say(o, pickLine('lost')); nn.fleeFrom = 0; st.phase = 'leave'; st.t = 0; st.away = awayPoint(pos, 25); }
+    else if (!nb.rag) { [vx, vz] = navSteer(n, pos, np, 4.6); want = Math.atan2(vx, vz); }
+  } else if (st.phase === 'escort') {
+    if (st.sad && st.t > 1.5) { st.sad = 0; say(nb, pickLine('sad')); }
+    const wait = nb.rag || nn.getP > 0 || d > 6;   // let them get up / catch up
+    if (!wait) { [vx, vz] = navSteer(n, pos, st.away, 1.6); want = Math.atan2(vx, vz); }
+    if (st.t > 16 || Math.hypot(st.away.x - pos.x, st.away.z - pos.z) < 1.5) { n.gone = true; nn.gone = true; }   // taken away
+  } else if (st.phase === 'leave') {
+    if (st.thank && st.t > 1.4) { st.thank = 0; if (!lose) say(nb, pickLine('thanks')); }
+    [vx, vz] = navSteer(n, pos, st.away, 1.6); want = Math.atan2(vx, vz);
+    if (st.t > 12 || Math.hypot(st.away.x - pos.x, st.away.z - pos.z) < 1.5) n.gone = true;
+  }
+  const da = ((want - n.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI; n.yaw += da * Math.min(1, FIX * 6);
+  if (n.stun <= 0) { b.velocity.x = vx; b.velocity.z = vz; }
+  n.spd = Math.hypot(b.velocity.x, b.velocity.z);
+  b.quaternion.setFromEuler(0, n.yaw, 0); b.angularVelocity.set(0, 0, 0);
+}
+const policeOut = () => objs.some(o => o.kind === 'police' && o.npc && !o.npc.gone && !o.npc.stop);
 function callPolice(pid) {   // host decides
   if (!alive(pid)) return;
   if (policeOut()) { tellBanner(pid, 'Police are already on a call'); return; }
-  const other = pid === 'h' ? 'g' : 'h', tgt = alive(other) ? other : null, anchor = headPos[tgt || pid];
+  const other = pid === 'h' ? 'g' : 'h', there = other === 'h' || (conn && conn.open), tgt = there && php[other].ko <= 0 ? other : null, anchor = headPos[tgt || pid];
+  if (tgt) {
+    const p = php[tgt]; if (p.stars < 2) { p.stars = 2; p.calm = 0; emitEv({ e: 'wanted', who: tgt, s: 2, w: 'Reported by your partner' }); }
+    spawnCops(tgt, 2); p.spawnT = 6; emitEv({ e: 'police', who: pid, tgt }); return;
+  }
   let made = 0;
   for (let k = 0; k < 24 && made < 2; k++) {
     const a = Math.random() * Math.PI * 2, r = 16 + Math.random() * 8, p = freePoint(anchor.x + Math.cos(a) * r, anchor.z + Math.sin(a) * r);
@@ -1632,12 +2142,151 @@ function callPolice(pid) {   // host decides
   }
   emitEv({ e: 'police', who: pid, tgt: tgt || '' });
 }
+// ================= money, jobs and the wanted system (host decides) =================
+// progress (cash + your house) is saved on each headset; the host applies it when you join
+const SAVE_KEY = 'pg-save-v1';
+let saveReady = false, savedKey = '', gLoaded = false;
+function readSave() { try { const d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (d && typeof d === 'object') return cleanSave(d); } catch (e) {} return null; }
+const cleanSave = d => ({ lic: !!d.lic, cash: Math.max(0, Math.min(1e6, Math.round(+d.cash) || 0)), home: Number.isInteger(+d.home) ? +d.home : -1, paint: [0, 1, 2].map(k => THREE.MathUtils.clamp(+(Array.isArray(d.paint) ? d.paint[k] : 0) | 0, 0, PAINT[k].length - 1)) });
+function applySave(pid, d) {   // host decides
+  if (d) {
+    php[pid].cash = d.cash; php[pid].license = !!d.lic; const i = d.home;
+    if (i >= 0 && homes[i] && !homes[i].owner && !homes.some(h => h.owner === pid)) { homes[i].owner = pid; homes[i].paid = housePrice(i); homes[i].locked = false; homes[i].paint = d.paint ? [...d.paint] : [0, 0, 0]; applyDoor(i); }
+  }
+  emitEv({ e: 'loaded', who: pid, c: php[pid].cash, f: d ? 1 : 0 });
+}
+function writeSave() {
+  if (!saveReady) return; const hi = myHome(), key = php[myId()].cash + '|' + php[myId()].license + '|' + hi + '|' + (hi >= 0 ? homes[hi].paint.join(',') : ''); if (key === savedKey) return; savedKey = key;
+  try { const hi = myHome(); localStorage.setItem(SAVE_KEY, JSON.stringify({ lic: php[myId()].license ? 1 : 0, cash: php[myId()].cash, home: hi, paint: hi >= 0 ? homes[hi].paint : [0, 0, 0] })); } catch (e) {}
+}
+function addCash(pid, amt, why) { const p = php[pid]; p.cash = Math.max(0, Math.round(p.cash + amt)); emitEv({ e: 'cash', who: pid, a: Math.round(amt), w: why }); }
+function crime(pid, n, why) {
+  const p = php[pid]; if (!p || p.ko > 0 || p.god) return;
+  const before = p.stars; p.stars = Math.min(5, p.stars + n); p.calm = 0;
+  if (p.stars !== before) { if (!before) p.spawnT = 0; emitEv({ e: 'wanted', who: pid, s: p.stars, w: why }); }
+}
+const holderOf = o => { for (const p of ['h', 'g']) for (const x of ['l', 'r', 'bl', 'br']) if (grabs[p][x]?.o === o) return p; return null; };
+function settle(o, pid) {
+  if (!o.unpaid) return; o.unpaid = false;
+  for (const sl of foodSlots) if (sl.id === o.id) sl.id = -1;   // the shelf restocks
+  const price = PRICE[o.kind] || 0;
+  if (php[pid].cash >= price) addCash(pid, -price, 'Bought ' + K[o.kind].lab); else crime(pid, 1, 'Shoplifting');
+}
+function startJob(pid, o) {
+  const p = o.body.position, mine = homes.findIndex(h => h.owner === pid);
+  const cand = HOUSES.filter(H => H.id !== mine && Math.hypot(H.cx - p.x, H.cz - p.z) > 40); if (!cand.length) return;
+  const H = cand[(Math.random() * cand.length) | 0];
+  for (const sl of foodSlots) if (sl.id === o.id) sl.id = -1;   // a fresh box shows up for the next job
+  o.jobFor = pid; php[pid].job = { h: H.id, oid: o.id, t0: simT, d: Math.hypot(H.cx - p.x, H.cz - p.z) };
+  emitEv({ e: 'job', who: pid, k: 'start', h: H.id });
+}
+function cancelJob(pid) { const j = php[pid].job; if (!j) return; const o = idMap.get(j.oid); if (o) o.jobFor = null; php[pid].job = null; emitEv({ e: 'job', who: pid, k: 'cancel' }); }
+const jobDoor = h => { const H = HOUSES[h]; return { x: H.cx, z: H.frontZ + H.face * 1.4 }; };
+const copsFor = pid => objs.filter(o => o.kind === 'police' && o.npc && !o.npc.gone && !o.npc.leaving && o.npc.target === pid);
+function spawnCops(pid, n) {
+  const anchor = headPos[pid]; let made = 0;
+  for (let k = 0; k < 24 && made < n; k++) {
+    const a = Math.random() * Math.PI * 2, r = 22 + Math.random() * 10, q = freePoint(anchor.x + Math.cos(a) * r, anchor.z + Math.sin(a) * r); if (!q) continue;
+    const yaw = Math.atan2(anchor.x - q.x, anchor.z - q.z), o = addObj('police', new V3(q.x, 0.9, q.z), qY(yaw), 'auto');
+    o.npc.target = pid; o.npc.caller = pid === 'h' ? 'g' : 'h'; o.npc.life = 60; o.npc.yaw = yaw; made++;
+  }
+  return made;
+}
+function bust(pid, how) {
+  const p = php[pid], s = p.stars; if (!s) return;
+  const fine = Math.min(p.cash, 30 * s); p.cash -= fine; p.stars = 0; p.calm = 0;
+  emitEv({ e: 'busted', who: pid, a: fine, k: how, l: dropLoot(pid) });
+  const by = p.lastBy; p.lastBy = null;
+  if (how !== 'surrender' && (by === 'h' || by === 'g') && by !== pid) addCash(by, 20 * s, 'Bounty for catching your partner');
+}
+function robBag(pid, o) {
+  o.stolen = true; o.freeT = 0;
+  for (const sl of foodSlots) if (sl.id === o.id) sl.id = -1;   // the vault refills later
+  const p = php[pid], before = p.stars;
+  p.stars = Math.min(5, Math.max(p.stars + 1, 3)); p.calm = 0; p.spawnT = Math.min(p.spawnT, 1.5);
+  if (p.stars !== before) emitEv({ e: 'wanted', who: pid, s: p.stars, w: 'Bank robbery!' });
+  if (cooled('rob' + pid, 20)) emitEv({ e: 'rob', who: pid, home: homes.some(h => h.owner === pid) ? 1 : 0 });
+}
+function dropLoot(pid) {   // police take back every bag the suspect has (or dropped right next to them)
+  const me = headPos[pid]; let n = 0;
+  for (const o of [...objs]) {
+    if (o.kind !== 'cashbag' || !o.stolen) continue;
+    const held = holderOf(o) === pid, p = o.body.position;
+    if (held || Math.hypot(p.x - me.x, p.z - me.z) < 3.5) { for (const q of ['h', 'g']) for (const x of ['l', 'r', 'bl', 'br']) if (grabs[q][x]?.o === o) grabs[q][x] = null; removeObj(o); n++; }
+  }
+  return n;
+}
+function buyLicense(pid) {
+  const p = php[pid]; if (p.license) { tellBanner(pid, 'You already have a license'); return; }
+  if (p.cash < LICENSE_PRICE) { tellBanner(pid, `A license costs $${LICENSE_PRICE}. You have $${p.cash}`); return; }
+  addCash(pid, -LICENSE_PRICE, "Driver's license"); p.license = true; emitEv({ e: 'license', who: pid });
+}
+function licenseReq() { if (isHost()) buyLicense('h'); else send({ t: 'license' }); }
+function hostMoneyAct(pid, a) {
+  const other = pid === 'h' ? 'g' : 'h', there = other === 'h' || (conn && conn.open);
+  if (a === 'cancel') cancelJob(pid);
+  else if (a === 'give') { if (!there) return; if (php[pid].cash < 20) { tellBanner(pid, 'Not enough cash'); return; } addCash(pid, -20, 'Gave your partner'); addCash(other, 20, 'Gift from your partner'); }
+  else if (a === 'surrender') { php[pid].lastBy = null; bust(pid, 'surrender'); }
+  else if (a === 'reset') { const p = php[pid]; cancelJob(pid); dropLoot(pid); p.stars = 0; p.cash = START_CASH; p.license = false; homes.forEach((h, i) => { if (h.owner === pid) { h.owner = null; h.locked = false; h.paid = 0; h.paint = [0, 0, 0]; applyDoor(i); } }); emitEv({ e: 'cash', who: pid, a: 0, w: 'Progress reset' }); }
+}
+let moneyT = 0;
+function hostMoney(dt) {
+  moneyT -= dt; if (moneyT > 0) return; moneyT = 0.25; const st = 0.25;
+  hostRegisters(st);
+  // shop items: you pay when you carry them out the door (or steal them if you're broke)
+  for (const sl of foodSlots) {
+    const o = idMap.get(sl.id); if (!o || !o.unpaid) continue;
+    const h = holderOf(o); if (h) o.lastHolder = h;
+    const z = SHOP_ZONES[o.zone], p = o.body.position;
+    if (o.lastHolder && (p.x < z.x0 - 0.4 || p.x > z.x1 + 0.4 || p.z < z.z0 - 0.4 || p.z > z.z1 + 0.4)) settle(o, o.lastHolder);
+  }
+  // stolen money bags: only safe once they're inside a house someone owns
+  for (const o of [...objs]) {
+    if (o.kind !== 'cashbag' || !o.stolen) continue;
+    const pos = o.body.position, h = holderOf(o), hi = homes.findIndex((H, i) => H.owner && insideHouse(i, pos));
+    if (hi >= 0 && (!h || h === homes[hi].owner)) {
+      const own = homes[hi].owner; for (const q of ['h', 'g']) for (const x of ['l', 'r', 'bl', 'br']) if (grabs[q][x]?.o === o) grabs[q][x] = null;
+      removeObj(o); addCash(own, K.cashbag.loot, 'Loot stashed at home'); continue;
+    }
+    if (h) o.freeT = 0; else if ((o.freeT += st) > 40) removeObj(o);   // left lying around: the police pick it up
+  }
+  for (const pid of ['h', 'g']) {
+    const p = php[pid];
+    if (pid === 'g' && !(conn && conn.open)) { p.stars = 0; if (p.job) p.job = null; continue; }
+    // delivery jobs
+    const j = p.job;
+    if (j) {
+      const o = idMap.get(j.oid);
+      if (!o) { p.job = null; emitEv({ e: 'job', who: pid, k: 'lost' }); }
+      else {
+        const D = jobDoor(j.h), dx = o.body.position.x - D.x, dz = o.body.position.z - D.z;
+        if (dx * dx + dz * dz < 9) {
+          const pay = 25 + Math.round(j.d / 6), fast = simT - j.t0 < j.d / 5 + 25 ? 15 : 0;
+          for (const q of ['h', 'g']) for (const x of ['l', 'r', 'bl', 'br']) if (grabs[q][x]?.o === o) grabs[q][x] = null;
+          removeObj(o); p.job = null; addCash(pid, pay + fast, fast ? 'Fast delivery!' : 'Delivered');
+        }
+      }
+    }
+    // wanted level
+    if (!p.stars) continue;
+    if (p.ko > 0) { bust(pid, 'ko'); continue; }
+    const me = headPos[pid], cops = copsFor(pid); let near = false;
+    for (const c of cops) { c.npc.life = 60; const d = Math.hypot(c.body.position.x - me.x, c.body.position.z - me.z); if (d > 75) c.npc.gone = true; else if (d < 25) near = true; }
+    const hi = homes.findIndex(h => h.owner === pid), hiding = hi >= 0 && insideHouse(hi, me);
+    const loaded = objs.some(o => o.kind === 'cashbag' && holderOf(o) === pid);   // carrying loot makes you easier to spot
+    p.calm = hiding ? p.calm + st * 3 : near ? Math.max(0, p.calm - st) : p.calm + (loaded ? st * 0.5 : st);
+    if (p.calm > 10) { p.calm = 0; p.stars--; emitEv({ e: 'wanted', who: pid, s: p.stars, w: p.stars ? 'Losing them...' : 'You lost the cops' }); continue; }
+    p.spawnT -= st;
+    const want = Math.min(3, p.stars), have = cops.filter(c => !c.npc.gone).length;
+    if (have < want && p.spawnT <= 0) { spawnCops(pid, Math.min(2, want - have)); p.spawnT = 6; }
+  }
+}
 function npcStep(o) {
   const n = o.npc, b = o.body;
   n.hitCD -= FIX; n.flash = (n.flash || 0) - FIX;
   if (n.type === 'police') {   // the call ends when time runs out or the suspect goes down (even while an officer is ragdolled)
     n.life = (n.life ?? 75) - FIX;
-    if (n.target && !alive(n.target)) n.leaving = true;
+    if (n.target && (!php[n.target].stars || php[n.target].ko > 0 || (n.target === 'g' && !(conn && conn.open)))) n.leaving = true;
     if (n.leaving) n.done = (n.done || 0) + FIX;
     if (n.life <= 0 || n.done > 5) { n.gone = true; return; }
   }
@@ -1666,6 +2315,7 @@ function npcStep(o) {
   }
   let tgt = null, bd = 1e9;
   if (n.type === 'neighbor') { neighborStep(o); return; }
+  if (n.type === 'clerk') { clerkStep(o); return; }
   if (n.type === 'police') { policeStep(o); return; }
   if (n.type === 'bot') for (const pid of ['h', 'g']) { if (!alive(pid)) continue; const h = headPos[pid], d = Math.hypot(h.x - b.position.x, h.z - b.position.z); if (d < bd) { bd = d; tgt = pid; } }
   n.atk -= FIX;
@@ -1879,6 +2529,57 @@ const tracers = [0, 1, 2, 3].map(() => { const l = new THREE.Line(new THREE.Buff
 let tracerI = 0;
 const flash = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd35c })); flash.visible = false; flash.userData.t = 0; scene.add(flash);
 function fadeShots(dt) { for (const t of tracers) if (t.visible && (t.userData.t -= dt) <= 0) t.visible = false; if (flash.visible && (flash.userData.t -= dt) <= 0) flash.visible = false; }
+const jobBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 40, 16, 1, true).translate(0, 20, 0), new THREE.MeshBasicMaterial({ color: 0x45d16b, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+jobBeam.visible = false; scene.add(jobBeam);
+const wantBadge = panel(0.5, 0.12, 256, 64); wantBadge.visible = false; scene.add(wantBadge); let badgeN = -1;
+function moneyVisuals() {
+  const me = myId(), j = php[me].job;
+  writeSave();
+  jobBeam.visible = !!j; if (j) { const D = jobDoor(j.h); jobBeam.position.set(D.x, 0, D.z); }
+  for (const z of ['bl', 'br']) if (myBack[z] && !idMap.has(myBack[z].id)) myBack[z] = null;
+  const them = me === 'h' ? 'g' : 'h', n = role !== 'solo' && av.head.visible ? php[them].stars : 0;
+  if (n !== badgeN) { badgeN = n; if (n) { const { ctx, c, tex } = wantBadge.userData; ctx.clearRect(0, 0, c.width, c.height); ctx.fillStyle = 'rgba(22,26,31,0.8)'; ctx.beginPath(); ctx.roundRect(2, 2, c.width - 4, c.height - 4, 18); ctx.fill(); ctx.fillStyle = '#ff5a4a'; ctx.font = '700 44px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('★'.repeat(n), c.width / 2, c.height / 2 + 2); tex.needsUpdate = true; } }
+  wantBadge.visible = n > 0;
+  if (n) { av.head.getWorldPosition(wantBadge.position); wantBadge.position.y += 0.42; camera.getWorldPosition(tv); wantBadge.lookAt(tv); }
+}
+const bubbles = [0, 1, 2].map(() => { const p = panel(1.3, 0.3, 640, 148); p.visible = false; p.userData.t = 0; p.userData.id = 0; scene.add(p); return p; });
+const TTS = typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
+let voiceBusyUntil = 0;
+function speakLine(text, o, cop, dist) {
+  const fall = Math.max(0, 1 - dist / 25); if (fall < 0.08) return;
+  const now = performance.now() / 1000; if (now < voiceBusyUntil) return; voiceBusyUntil = now + talkLen(text);
+  if (TTS && musicVol >= 0) {
+    try {
+      if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();   // never two voices at once
+      const u = new SpeechSynthesisUtterance(text); u.volume = 0.6 * fall; u.rate = cop ? 1.1 : 1.0; u.pitch = cop ? 0.75 : 0.9 + (o.id % 5) * 0.12;
+      speechSynthesis.speak(u); return;
+    } catch (e) {}
+  }
+  const v = 0.04 * fall, f = cop ? 170 : 240 + (o.id % 4) * 25;   // no speech voice on this device: a little mumble
+  for (let k = 0; k < 3; k++) tone(f * (1 + Math.random() * 0.3), f, 0.06, 'triangle', v, k * 0.09);
+}
+function showBubble(id, text, cop) {
+  const o = idMap.get(id); if (!o) return; camera.getWorldPosition(tv); if (o.mesh.position.distanceTo(tv) > 45) return;
+  const b = bubbles.find(x => x.userData.id === id) || bubbles.reduce((a, x) => x.userData.t < a.userData.t ? x : a);
+  const { ctx, c, tex } = b.userData; ctx.clearRect(0, 0, c.width, c.height);
+  let fs = 46; ctx.font = `700 ${fs}px system-ui,sans-serif`; while (ctx.measureText(text).width > c.width - 70 && fs > 24) { fs -= 2; ctx.font = `700 ${fs}px system-ui,sans-serif`; }
+  const w = Math.min(c.width - 8, ctx.measureText(text).width + 60), x0 = (c.width - w) / 2;
+  ctx.fillStyle = cop ? '#dbe6ff' : '#ffffff'; ctx.strokeStyle = cop ? '#26324d' : '#333'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.roundRect(x0, 6, w, 104, 30); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(c.width / 2 - 16, 108); ctx.lineTo(c.width / 2, 140); ctx.lineTo(c.width / 2 + 16, 108); ctx.fill();
+  ctx.fillStyle = '#1b1f24'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, c.width / 2, 60);
+  tex.needsUpdate = true; b.userData.id = id; b.userData.t = 3.6; b.visible = true;
+  speakLine(text, o, cop, o.mesh.position.distanceTo(tv));
+}
+function updateBubbles(dt) {
+  camera.getWorldPosition(tv);
+  for (const b of bubbles) {
+    if (!b.visible) continue; const u = b.userData, o = idMap.get(u.id);
+    if ((u.t -= dt) <= 0 || !o) { b.visible = false; u.id = 0; continue; }
+    b.position.copy(o.ragVis ? o.ragVis[2].mesh.position : o.rag ? o.rag.parts[2].mesh.position : o.mesh.position); b.position.y += o.rag || o.ragVis ? 0.6 : 1.3;
+    b.lookAt(tv); b.material.opacity = Math.min(1, u.t * 2);
+  }
+}
 function handleEv(ev) {
   const mine = ev.who === myId();
   switch (ev.e) {
@@ -1902,6 +2603,30 @@ function handleEv(ev) {
       SFX.siren();
       if (mine) setBanner(ev.tgt ? 'Police are on the way. You are safe.' : 'Police are on the way to protect you', 3.5);
       else if (ev.tgt === myId()) setBanner('Someone called the police on you. Run!', 4);
+      break;
+    case 'cash':
+      if (mine) { if (ev.a > 0) { tone(880, 1320, 0.12, 'sine', 0.18); haptic('r', 0.3, 40); } else tone(520, 420, 0.08, 'triangle', 0.1); setBanner(`${ev.w}: ${ev.a >= 0 ? '+' : '−'}$${Math.abs(ev.a)}`, 2.2); }
+      break;
+    case 'wanted':
+      if (mine) { if (ev.s > 0) SFX.siren(); setBanner(ev.s > 0 ? `WANTED ${starStr(ev.s)} · ${ev.w}` : ev.w, 3); }
+      else if (ev.s > 0) setBanner(`Your partner is wanted ${starStr(ev.s)} · catch them for a bounty`, 3);
+      break;
+    case 'busted':
+      SFX.ko();
+      if (mine) setBanner((ev.k === 'surrender' ? `You turned yourself in · fined $${ev.a}` : `BUSTED! Fined $${ev.a}`) + (ev.l ? ' · loot taken back' : ''), 3.5); else setBanner('Your partner got busted', 2.5);
+      break;
+    case 'say': showBubble(ev.id, String(ev.t).slice(0, 80), ev.c); break;
+    case 'honk': { camera.getWorldPosition(tv); const v = 0.1 * Math.max(0, 1 - Math.hypot(ev.x - tv.x, ev.z - tv.z) / 60); if (v > 0.01) { tone(415, 410, 0.32, 'square', v); tone(523, 518, 0.32, 'square', v * 0.8); } break; }
+    case 'tcrash': { camera.getWorldPosition(tv); if (Math.hypot(ev.x - tv.x, ev.z - tv.z) < 60) { SFX.thud(); SFX.clang(); } break; }
+    case 'license': if (mine) { tone(660, 1320, 0.25, 'sine', 0.2); setBanner("You got your driver's license! Spawn jeeps from the Vehicles tab", 4); } break;
+    case 'loaded': if (mine) { saveReady = true; savedKey = ''; if (ev.f) setBanner(`Progress loaded · $${ev.c}` + (myHome() >= 0 ? ' · your house is back' : ''), 3); } break;
+    case 'rob':
+      SFX.siren(); tone(980, 760, 0.5, 'square', 0.08);
+      if (mine) setBanner(ev.home ? 'BANK ROBBERY! Get the bags inside your house to keep the money' : "BANK ROBBERY! You need a house to stash the bags in!", 4.5);
+      else setBanner('The bank is being robbed! Catch your partner for a bounty', 4);
+      break;
+    case 'job':
+      if (mine) { tone(660, 990, 0.12, 'sine', 0.15); setBanner({ start: `Deliver to house #${ev.h + 1} · follow the green beam`, cancel: 'Delivery cancelled', lost: 'The delivery box is gone · job over' }[ev.k] || 'Job', 3.5); }
       break;
     case 'respawn': if (mine) { respawnMe(); setBanner('Back in the fight', 1.5); } break;
   }
@@ -1927,7 +2652,7 @@ function setBanner(text, dur = 2.5) {
   banner.position.copy(tv).addScaledVector(tv2, 2.6); banner.position.y = tv.y + 0.35;
 }
 const wrist = panel(0.17, 0.106, 512, 320); wrist.position.set(0, 0.075, 0.06); wrist.rotation.x = -0.6; handL.add(wrist);
-let sel = 0, wristKey = '', mySpeed = 0;
+let sel = 0, wristKey = '', mySpeed = 0;   // (sel is set to a prop once the menu exists)
 const TOOLS = ['hands', 'spawn', 'beam', 'freeze', 'delete'];
 const TLAB = { hands: 'Hands', spawn: 'Spawn', beam: 'Grab beam', freeze: 'Freeze', delete: 'Delete' };
 const TCOL = { hands: 0xe9edf1, spawn: 0xf2c230, beam: 0xa98bff, freeze: 0x4fd8ff, delete: 0xff5a4a };
@@ -1937,8 +2662,9 @@ const itemLab = k => MLAB[k] || K[k].lab;
 function drawWrist(inCar) {
   const st = VERSION + ' · ' + (role === 'solo' ? 'Solo' : role === 'host' ? (conn && conn.open ? 'Partner connected' : 'Room ' + roomCode + ' · waiting') : 'Connected to host');
   const line1 = inCar ? `Jeep · ${Math.round(Math.abs(mySpeed) * 3.6)} km/h` : tool === 'hands' ? 'Hands' : tool === 'spawn' ? 'Spawn: ' + itemLab(MENU[sel]) : 'Tool: ' + TLAB[tool];
-  const me = myId(), them = me === 'h' ? 'g' : 'h', hpLine = `HP ${Math.round(php[me].hp)} · KOs: you ${kos[me]}` + (role === 'solo' ? '' : `, partner ${kos[them]}`);
-  const key = [line1, moon, st, !!inCar, beaming, hpLine].join('|'); if (key === wristKey) return; wristKey = key;
+  const me = myId(), them = me === 'h' ? 'g' : 'h', hpLine = `HP ${Math.round(php[me].hp)} · $${php[me].cash}` + (php[me].stars ? '  ' + '★'.repeat(php[me].stars) : '') + ` · KOs ${kos[me]}` + (role === 'solo' ? '' : `/${kos[them]}`);
+  const jb = php[me].job, jobLine = jb ? `Deliver to house #${jb.h + 1} · ${Math.round(Math.hypot(HOUSES[jb.h].cx - headPos[me].x, HOUSES[jb.h].cz - headPos[me].z) / 10) * 10} m` : '';
+  const key = [line1, moon, st, !!inCar, beaming, hpLine, jobLine].join('|'); if (key === wristKey) return; wristKey = key;
   const { ctx, c, tex } = wrist.userData; ctx.clearRect(0, 0, c.width, c.height);
   ctx.beginPath(); ctx.roundRect(4, 4, c.width - 8, c.height - 8, 28); ctx.fillStyle = 'rgba(22,26,31,0.9)'; ctx.fill();
   ctx.textBaseline = 'top'; ctx.fillStyle = '#' + TCOL[tool].toString(16).padStart(6, '0'); if (inCar) ctx.fillStyle = '#f2c230';
@@ -1949,9 +2675,12 @@ function drawWrist(inCar) {
   ctx.fillStyle = '#9aa4af'; ctx.font = '500 24px system-ui,sans-serif';
   const L = inCar ? ['R trigger gas · L trigger brake/reverse', 'Left stick steer · A get out']
     : beaming ? ['Right stick up/down: push or pull', 'Let go of trigger to drop or throw']
-    : tool === 'hands' ? ['Grip/trigger: pick up · point + grip: pull', 'Y menu · Click R stick: tools · A jeep']
-    : ['R trigger use tool · Grip grab · Y menu', 'Click R stick: back to hands · A jeep'];
-  ctx.fillText(L[0], 26, 200); ctx.fillText(L[1], 26, 238);
+    : tool === 'hands' ? ['Grip/trigger: pick up · point + grip: pull', 'Y menu · R stick click: tools · A jump (jeep when near)']
+    : ['R trigger use tool · Grip grab · Y menu', 'R stick click: back to hands · A jump / jeep'];
+  if (php[me].stars) { ctx.fillStyle = '#ff6a5a'; L[1] = 'WANTED · lose the cops or hide in your home'; }
+  ctx.fillText(L[1], 26, 238);
+  if (jobLine) { ctx.fillStyle = '#7ee08a'; ctx.font = '700 26px system-ui,sans-serif'; ctx.fillText(jobLine, 26, 168); ctx.font = '500 24px system-ui,sans-serif'; }
+  ctx.fillStyle = '#9aa4af'; ctx.fillText(L[0], 26, 200);
   tex.needsUpdate = true;
 }
 
@@ -1967,7 +2696,10 @@ const aim = { hit: false, point: new V3(), normal: new V3(0, 1, 0), obj: null, m
 function objFromHit(o3) { while (o3) { if (o3.userData.oid !== undefined) return idMap.get(o3.userData.oid) || null; o3 = o3.parent; } return null; }
 
 const menuMesh = panel(0.96, 0.75, 1024, 800); menuMesh.material.depthTest = false; menuMesh.renderOrder = 12; menuMesh.visible = false; scene.add(menuMesh);
-const CATS = [['wpn', 'Weapons'], ['npc', 'NPCs'], ['food', 'Food'], ['props', 'Props'], ['veh', 'Vehicles'], ['music', 'Music'], ['home', 'Home'], ['dev', 'Dev']];
+const CATS = [['wpn', 'Weapons'], ['npc', 'NPCs'], ['food', 'Food'], ['props', 'Props'], ['veh', 'Vehicles'], ['music', 'Music'], ['home', 'Home'], ['cash', 'Money'], ['dev', 'Dev']];
+const starStr = n => '★'.repeat(n) + '☆'.repeat(5 - n);
+let resetArm = 0;
+function moneyAct(a) { if (isHost()) hostMoneyAct('h', a); else send({ t: 'cash', a }); }
 let devUnlocked = false, devEntry = '', devMsg = '';
 const DEV_HASH = 'MDgwNA==';
 function devCheck() { if (devEntry.split('').reverse().join('') === atob(DEV_HASH)) { devUnlocked = true; devMsg = ''; tone(600, 900, 0.15, 'sine', 0.2); } else { devMsg = 'Wrong code'; tone(200, 120, 0.2, 'square', 0.1); } devEntry = ''; buildMB(); menuKey = ''; }
@@ -1975,7 +2707,7 @@ let menuCat = 'wpn', MB = [];
 function buildMB() {
   MB = [];
   TOOLS.forEach((t, i) => MB.push({ x: 24 + i * 197, y: 92, w: 185, h: 76, lab: () => TLAB[t], on: () => tool === t, act: () => { setTool(t); closeMenu(); } }));
-  CATS.forEach(([c, lab], i) => MB.push({ x: 24 + i * 122, y: 184, w: 116, h: 64, tab: true, lab: () => lab, on: () => menuCat === c, act: () => { menuCat = c; buildMB(); menuKey = ''; } }));
+  CATS.forEach(([c, lab], i) => MB.push({ x: 24 + i * 108.5, y: 184, w: 102, h: 64, tab: true, lab: () => lab, on: () => menuCat === c, act: () => { menuCat = c; buildMB(); menuKey = ''; } }));
   if (menuCat === 'dev' && !devUnlocked) {
     MB.push({ x: 24, y: 264, w: 476, h: 60, info: true, lab: () => devMsg || ('Code: ' + ('•'.repeat(devEntry.length) || '____')), on: () => false, act: () => {} });
     ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Clear', '0', 'Enter'].forEach((k, i) => { const c = i % 3, r = (i / 3) | 0;
@@ -1986,7 +2718,18 @@ function buildMB() {
     MB.push({ x: 270, y: 264, w: 360, h: 102, lab: () => php[myId()].god ? 'God mode: On' : 'God mode: Off', on: () => !!php[myId()].god, act: () => { const on = !php[myId()].god; php[myId()].god = on; if (!isHost()) send({ t: 'god', on }); } });
     MB.push({ x: 646, y: 264, w: 354, h: 102, lab: () => fastWalk ? 'Fast walk: On' : 'Fast walk: Off', on: () => fastWalk, act: () => { fastWalk = !fastWalk; } });
     MB.push({ x: 24, y: 382, w: 976, h: 92, info: true, lab: () => 'Gun: hold it, trigger fires, grip drops it', on: () => false, act: () => {} });
+    MB.push({ x: 340, y: 490, w: 330, h: 92, lab: () => 'Police stop now', on: () => false, act: () => { closeMenu(); if (isHost()) devStop(); else send({ t: 'stopnow' }); } });
     MB.push({ x: 24, y: 490, w: 300, h: 92, lab: () => 'Lock dev tools', on: () => false, act: () => { devUnlocked = false; php[myId()].god = false; fastWalk = false; if (!isHost()) send({ t: 'god', on: false }); buildMB(); menuKey = ''; } });
+  } else if (menuCat === 'cash') {
+    const P = () => php[myId()], partner = role !== 'solo';
+    MB.push({ x: 24, y: 264, w: 976, h: 72, info: true, lab: () => `Cash $${P().cash}   ·   Wanted ${starStr(P().stars)}`, on: () => false, act: () => {} });
+    MB.push({ x: 24, y: 346, w: 976, h: 60, info: true, lab: () => (P().license ? 'Licensed driver  ·  ' : "No driver's license (JEEP CITY, $250)  ·  ") + (P().job ? `Job: take the box to house #${P().job.h + 1} (green beam)` : 'No job · grab a box at Pizza Palace, Burger Barn or the Mini Mart'), on: () => false, act: () => {} });
+    MB.push({ x: 24, y: 418, w: 310, h: 96, lab: () => 'Cancel delivery', on: () => false, act: () => moneyAct('cancel') });
+    if (partner) MB.push({ x: 346, y: 418, w: 320, h: 96, lab: () => 'Give partner $20', on: () => false, act: () => moneyAct('give') });
+    MB.push({ x: partner ? 678 : 346, y: 418, w: partner ? 322 : 320, h: 96, lab: () => 'Turn yourself in', on: () => false, act: () => moneyAct('surrender') });
+    MB.push({ x: 24, y: 526, w: 700, h: 34, info: true, lab: () => 'Safe: deliveries · $20 per bot · bounties. Risky: rob the bank', on: () => false, act: () => {} });
+    MB.push({ x: 24, y: 566, w: 700, h: 34, info: true, lab: () => 'Bank bags only count once they are inside your house', on: () => false, act: () => {} });
+    MB.push({ x: 736, y: 526, w: 264, h: 74, lab: () => performance.now() < resetArm ? 'Tap again!' : 'Reset progress', on: () => performance.now() < resetArm, act: () => { if (performance.now() < resetArm) { resetArm = 0; moneyAct('reset'); } else resetArm = performance.now() + 3000; menuKey = ''; } });
   } else if (menuCat === 'home') {
     const hi = myHome();
     MB.push({ x: 24, y: 264, w: 976, h: 72, info: true, lab: () => hi >= 0 ? `You own house #${hi + 1}${homes[hi].locked ? '  ·  door locked' : '  ·  door open'}` : "You don't own a home yet", on: () => false, act: () => {} });
@@ -1995,8 +2738,8 @@ function buildMB() {
       MB.push({ x: 346, y: 350, w: 320, h: 100, lab: () => homes[hi].locked ? 'Unlock door' : 'Lock door', on: () => homes[hi].locked, act: () => doHome('lock', hi) });
       MB.push({ x: 678, y: 350, w: 322, h: 100, lab: () => 'Move out', on: () => false, act: () => doHome('unclaim', hi) });
     }
-    MB.push({ x: 24, y: 466, w: 976, h: 60, info: true, lab: () => 'To claim a house, grab the FOR SALE sign in its yard', on: () => false, act: () => {} });
-    MB.push({ x: 24, y: 534, w: 976, h: 60, info: true, lab: () => 'Your home: respawn there, heal faster inside, lock bots out', on: () => false, act: () => {} });
+    MB.push({ x: 24, y: 466, w: 976, h: 60, info: true, lab: () => 'To buy a house ($200 back streets, $300 main street), grab its FOR SALE sign', on: () => false, act: () => {} });
+    MB.push({ x: 24, y: 534, w: 976, h: 60, info: true, lab: () => 'Inside: tap the PAINT SHOP board to recolor · tap switches for lights', on: () => false, act: () => {} });
   } else if (menuCat === 'music') {
     GENRE_KEYS.forEach((g, i) => MB.push({ x: 24 + i * 246, y: 276, w: 230, h: 100, lab: () => GENRES[g].name, on: () => genre === g, act: () => setGenre(g) }));
     MB.push({ x: 24, y: 392, w: 170, h: 100, lab: () => 'Vol −', on: () => false, act: () => setVolume(musicVol - 0.1) });
@@ -2005,7 +2748,7 @@ function buildMB() {
     MB.push({ x: 680, y: 392, w: 320, h: 100, lab: () => musicOn ? 'Music: On' : 'Music: Off', on: () => musicOn, act: () => setMusic(!musicOn) });
     MB.push({ x: 24, y: 508, w: 976, h: 92, info: true, lab: () => (musicOn ? 'Now playing: ' : 'Paused: ') + GENRES[genre].name + '  ·  pick a style above', on: () => false, act: () => {} });
   } else {
-    (CAT_ITEMS[menuCat] || []).forEach((k, i) => { const c = i % 4, r = (i / 4) | 0; MB.push({ x: 24 + c * 246, y: 264 + r * 114, w: 230, h: 102, item: k, lab: () => itemLab(k), on: () => tool === 'spawn' && MENU[sel] === k, act: () => { sel = MENU.indexOf(k); setTool('spawn'); closeMenu(); } }); });
+    (CAT_ITEMS[menuCat] || []).forEach((k, i) => { const c = i % 4, r = (i / 4) | 0; MB.push({ x: 24 + c * 246, y: 264 + r * 114, w: 230, h: 102, item: k, lab: () => spawnLocked(k) ? (k === 'car' ? 'Jeep · need license' : `${itemLab(k)} · in store $${PRICE[k] || '?'}`) : itemLab(k), on: () => tool === 'spawn' && MENU[sel] === k, act: () => { if (spawnLocked(k)) { setBanner(lockMsg(k), 3.5); return; } sel = MENU.indexOf(k); setTool('spawn'); closeMenu(); } }); });
   }
   MB.push({ x: 24, y: 624, w: 230, h: 74, lab: () => moon ? 'Moon gravity' : 'Earth gravity', on: () => moon, act: () => gravButton() });
   MB.push({ x: 270, y: 624, w: 230, h: 74, lab: () => pvp ? 'PvP: On' : 'PvP: Off', on: () => pvp, act: () => { if (isHost()) togglePvp(); else send({ t: 'pvp' }); } });
@@ -2018,7 +2761,7 @@ let menuKey = '', menuHover = -1;
 function menuIndexAt(uv) { const px = uv.x * 1024, py = (1 - uv.y) * 800; return MB.findIndex(b => !b.info && px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h); }
 function drawMenu() {
   if (menuCat === 'home') { const hk = myHome() + '|' + (myHome() >= 0 && homes[myHome()].locked); if (hk !== drawMenu.hk) { drawMenu.hk = hk; buildMB(); menuKey = ''; } }
-  const key = [menuHover, tool, sel, moon, pvp, autoBots, autoNb, musicOn, musicVol, genre, menuCat, devUnlocked, devEntry, devMsg, php[myId()].god, fastWalk].join('|'); if (key === menuKey) return; menuKey = key;
+  const key = [menuHover, tool, sel, moon, pvp, autoBots, autoNb, musicOn, musicVol, genre, menuCat, devUnlocked, devEntry, devMsg, php[myId()].god, fastWalk, php[myId()].cash, php[myId()].stars, php[myId()].job?.h, php[myId()].license, performance.now() < resetArm].join('|'); if (key === menuKey) return; menuKey = key;
   const { ctx, c, tex } = menuMesh.userData; ctx.clearRect(0, 0, c.width, c.height);
   ctx.beginPath(); ctx.roundRect(4, 4, c.width - 8, c.height - 8, 30); ctx.fillStyle = 'rgba(24,29,36,0.95)'; ctx.fill();
   ctx.strokeStyle = '#3d4654'; ctx.lineWidth = 3; ctx.stroke();
@@ -2038,6 +2781,7 @@ function drawMenu() {
   tex.needsUpdate = true;
 }
 function openMenu() {
+  if (mouseLocked()) document.exitPointerLock();   // free the cursor so you can click the menu
   camera.getWorldPosition(tv); camera.getWorldDirection(tv2); tv2.y = 0; tv2.normalize();
   menuMesh.position.copy(tv).addScaledVector(tv2, 0.85); menuMesh.position.y = tv.y - 0.12; menuMesh.lookAt(tv.x, tv.y - 0.12, tv.z);
   menuOpen = true; menuMesh.visible = true; buildMB(); menuKey = ''; drawMenu();
@@ -2081,12 +2825,14 @@ function drawLaser(show) {
 
 // ================= tools =================
 const OFFS = { gun: 0.1, axe: 0.12, katana: 0.1, spear: 0.1, crowbar: 0.1, golf: 0.1, shield: 0.1, pizza: 0.03, coffee: 0.08, chips: 0.06, donut: 0.04, candy: 0.04, neighbor: 0.88, burger: 0.07, soda: 0.08, bat: 0.12, sword: 0.12, hammer: 0.16, pan: 0.12, bot: 0.88, dummy: 0.88, crate: 0.31, bigcrate: 0.61, barrel: 0.46, ball: 0.36, bigball: 1.01, plank: 0.05, pin: 0.26, cone: 0.26 };
+const spawnLocked = k => !devUnlocked && (CAT_ITEMS.wpn.includes(k) || CAT_ITEMS.food.includes(k) || (k === 'car' && !php[myId()].license));
+const lockMsg = k => k === 'car' ? `Buy a driver's license at JEEP CITY ($${LICENSE_PRICE}) to spawn jeeps` : CAT_ITEMS.wpn.includes(k) ? 'Weapons are sold at the HARDWARE store (north side of town)' : 'Food is sold at the shops and the Mini Mart';
 function spawnAt(point, normal) {
-  const kind = MENU[sel]; camera.getWorldPosition(tv);
+  const kind = MENU[sel]; if (spawnLocked(kind)) { setBanner(lockMsg(kind), 3); return; } camera.getWorldPosition(tv);
   const dx = point.x - tv.x, dz = point.z - tv.z, yaw = Math.atan2(-dx, -dz);
   const p = point.clone(), off = OFFS[kind];
   if (off !== undefined) p.addScaledVector(normal.y > 0.5 ? UP : normal, off + 0.02);
-  if (isHost()) spawnKind(kind, p, yaw, 'h'); else send({ t: 'spawn', k: kind, p: [p.x, p.y, p.z], y: yaw });
+  if (isHost()) spawnKind(kind, p, yaw, 'h'); else send({ t: 'spawn', k: kind, p: [p.x, p.y, p.z], y: yaw, dev: devUnlocked ? 1 : 0 });
 }
 function makeGuestHold(s, o, snap, pull) {
   if (snap && K[o.kind].s === 'wpn') { guestHold[s] = { o, ...weaponHold(o.kind) }; return; }
@@ -2099,6 +2845,8 @@ function toolDown() {
   const o = aim.obj;
   if (tool === 'hands') {
     if (renderer.xr.isPresenting) { trigHold.r = true; grabPress('r'); }
+    else if (homeClick()) {}
+    else if (aim.hit && aim.point.distanceTo(DEALER.kiosk) < 0.9 && aim.point.distanceTo(camera.getWorldPosition(tv3)) < 4) licenseReq();
     else if (o && !o.static && !o.car && aim.point.distanceTo(camera.getWorldPosition(tv3)) < 3.5) {
       beaming = true; handR.userData.closed = true;
       if (isHost()) startGrab('h', 'r', o); else { send({ t: 'grab', s: 'r', id: o.id, beam: 1 }); makeGuestHold('r', o); }
@@ -2195,6 +2943,7 @@ function phoneCall() { if (policeOut()) { setBanner('Police are already on a cal
 function grabPress(s) {
   const h = handOf(s); h.getWorldPosition(tv);
   const hs = nearSign(tv, 0.6); if (hs >= 0) { doHome('claim', hs); haptic(s, 0.5); return; }
+  if (DEALER.kiosk.distanceTo(tv) < 0.7) { licenseReq(); haptic(s, 0.5); return; }
   if (!trigHold[s] && !phoneHand && !heldBy_(s) && holsterPoint(_hol) && _hol.distanceTo(tv) < 0.22) { takePhone(s); return; }
   const zone = renderer.xr.isPresenting && !heldBy_(s) ? backZone(tv) : null;
   if (zone && myBack[zone] && idMap.has(myBack[zone].id)) {   // draw a weapon from your back
@@ -2212,7 +2961,7 @@ function grabPress(s) {
 function grabRelease(s) {
   if (phoneHand === s) { holsterPhone(); return; }
   const held = heldBy_(s);
-  if (held && K[held.kind].s === 'wpn' && renderer.xr.isPresenting) {   // let go over your shoulder = stow it on your back
+  if (held && stowable(held.kind) && renderer.xr.isPresenting) {   // let go over your shoulder = stow it on your back
     handOf(s).getWorldPosition(tv); const zone = backZone(tv);
     if (zone && !myBack[zone]) { stow(s, zone, held); return; }
   }
@@ -2240,7 +2989,7 @@ function vrInput(dt, inCar) {
     } else {
       turn = x; ty = y; gas = val(0);
       const te = edge('RT', val(0) > 0.5); if (phoneHand === 'r') { if (te > 0) phoneCall(); } else if (!inCar) { if (handGun('r') && !menuOpen) { if (te > 0) fireGun('r'); } else if (te > 0) toolDown(); else if (te < 0) toolUp(); }
-      if (edge('A', b(4)) > 0) carButton();
+      if (edge('A', b(4)) > 0) aButton();
       if (edge('B', b(5)) > 0 && !inCar) undoButton();
       if (edge('RS', b(3)) > 0 && !inCar) { setTool(tool === 'hands' ? lastTool : 'hands'); haptic('r', 0.25, 25); setBanner(tool === 'hands' ? 'Hands' : 'Tool: ' + TLAB[tool], 1); }
     }
@@ -2255,14 +3004,15 @@ const keys = {};
 addEventListener('keydown', e => {
   keys[e.code] = true; if (!started || renderer.xr.isPresenting || e.repeat) return;
   if (e.code === 'KeyM' || e.code === 'Tab') { e.preventDefault(); toggleMenu(); }
-  if (e.code === 'KeyH') { camera.getWorldPosition(tv); doHome('claim', nearSign(tv, 3.5)); }
+  if (e.code === 'KeyH') { camera.getWorldPosition(tv); if (tv.distanceTo(DEALER.kiosk) < 3) licenseReq(); else doHome('claim', nearSign(tv, 3.5)); }
   if (e.code === 'KeyR') {
     const held = heldBy_('r'), free = ['br', 'bl'].find(k => !myBack[k]), full = ['br', 'bl'].find(k => myBack[k]);
-    if (held && K[held.kind].s === 'wpn' && free) { stow('r', free, held); beaming = false; }
+    if (held && stowable(held.kind) && free) { stow('r', free, held); beaming = false; }
     else if (!held && full) { const o = myBack[full]; myBack[full] = null; if (isHost()) hostDraw('h', 'r', full); else { send({ t: 'draw', s: 'r', slot: full }); makeGuestHold('r', o, true); } }
   }
   if (e.code === 'KeyP') phoneCall();
   if (e.code === 'KeyF') { if (handGun('r')) fireGun('r'); }
+  if (e.code === 'Space') { e.preventDefault(); jump(); }
   if (e.code === 'KeyZ') undoButton(); if (e.code === 'KeyE') carButton(); if (e.code === 'KeyG') gravButton();
   const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code); if (n >= 0) setTool(TOOLS[n]);
 });
@@ -2271,20 +3021,29 @@ let drag = null;
 renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
 renderer.domElement.addEventListener('pointerdown', e => {
   if (!started || renderer.xr.isPresenting) return;
-  if (e.button === 2) drag = { x: e.clientX, y: e.clientY }; else if (e.button === 0 && !myRide()) toolDown();
+  if (e.button === 2) { drag = { x: e.clientX, y: e.clientY }; return; }
+  if (e.button !== 0) return;
+  if (!mouseLocked() && !menuOpen) { try { renderer.domElement.requestPointerLock(); } catch (err) {} return; }   // first click: grab the mouse for looking
+  if (!myRide()) toolDown();
 });
+const mouseLocked = () => document.pointerLockElement === renderer.domElement;
+document.addEventListener('pointerlockchange', () => { const on = mouseLocked(); $('xhair').style.display = on ? 'block' : 'none'; if (on) mouseNDC.set(0, 0); });
+function look(dx, dy) { rig.rotation.y -= dx; camera.rotation.x = THREE.MathUtils.clamp(camera.rotation.x - dy, -1.3, 1.2); }
 addEventListener('pointermove', e => {
+  if (renderer.xr.isPresenting) return;
+  if (mouseLocked()) { mouseNDC.set(0, 0); look((e.movementX || 0) * 0.0022, (e.movementY || 0) * 0.0022); return; }
   mouseNDC.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
-  if (!drag || renderer.xr.isPresenting) return;
+  if (!drag) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
-  rig.rotation.y -= dx * 0.005; camera.rotation.x = THREE.MathUtils.clamp(camera.rotation.x - dy * 0.005, -1.3, 1.2);
+  look(dx * 0.005, dy * 0.005);
 });
 addEventListener('pointerup', e => { if (e.button === 2) drag = null; else if (e.button === 0 && started && !renderer.xr.isPresenting) toolUp(); });
 addEventListener('wheel', e => { if (beaming) beamAdjust(-Math.sign(e.deltaY) * 0.5); });
 function deskInput(dt, inCar) {
+  const ax = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0), ay = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0); if (ax || ay) look(ax * 2.2 * dt, ay * 1.6 * dt);
   const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
   if (inCar) myCarIn = { g: keys.KeyW ? 1 : 0, b: keys.KeyS ? 1 : 0, s: -s };
-  else if (f || s) { const sp = keys.ShiftLeft ? 8 : 4, y = rig.rotation.y, fx = -Math.sin(y), fz = -Math.cos(y); rig.position.x += (fx * f - fz * s) * sp * dt; rig.position.z += (fz * f + fx * s) * sp * dt; }
+  else if (f || s) { const sp = keys.ShiftLeft ? 6.6 : 3, y = rig.rotation.y, fx = -Math.sin(y), fz = -Math.cos(y); rig.position.x += (fx * f - fz * s) * sp * dt; rig.position.z += (fz * f + fx * s) * sp * dt; }
 }
 // ================= riding in a buggy =================
 let rideKey = '', enterCam = new V3(), enterYaw = 0, mySeatGuest = null;
@@ -2320,8 +3079,8 @@ function handleRide(ride, dt) {
 }
 let lastRideObj = null, lastSeat = 'd', lastCarPos = null;
 function clampPlayer() {
-  camera.getWorldPosition(tv); const lim = 300;
-  if (Math.abs(tv.x) > lim) rig.position.x -= tv.x - Math.sign(tv.x) * lim;
+  camera.getWorldPosition(tv); const lim = 300, xl = tv.x < 0 ? 330 : 300;
+  if (Math.abs(tv.x) > xl) rig.position.x -= tv.x - Math.sign(tv.x) * xl;
   if (Math.abs(tv.z) > lim) rig.position.z -= tv.z - Math.sign(tv.z) * lim;
 }
 
@@ -2347,7 +3106,7 @@ function netTick(dt, ride) {
     if (x.car) { const w = []; for (const wm of x.car.wheels) w.push(r3(wm.position.x), r3(wm.position.y), r3(wm.position.z), r3(wm.quaternion.x), r3(wm.quaternion.y), r3(wm.quaternion.z), r3(wm.quaternion.w)); c.push([...base, ...w, SEATCODE[x.car.seats.d], SEATCODE[x.car.seats.p]]); }
     else { base.splice(1, 0, KL.indexOf(x.kind)); base.push(x.frozen ? 1 : 0); if (x.npc) { base.push(Math.round(x.npc.hp), Math.round(x.npc.punch * 100) / 100, Math.round(x.npc.spd * 10) / 10, x.npc.flash > 0 ? 1 : 0, Math.round((x.npc.getP || 0) * 100) / 100, x.npc.getDir || 1); if (x.rag) for (const p of x.rag.parts) { const P = p.body.position, R = p.body.quaternion; base.push(r3(P.x), r3(P.y), r3(P.z), r3(R.x), r3(R.y), r3(R.z), r3(R.w)); } } o.push(base); }
   }
-  send({ t: 'state', o, c, gv: moon ? 1 : 0, hp: [php.h.hp, php.g.hp], ko: [php.h.ko > 0 ? 1 : 0, php.g.ko > 0 ? 1 : 0], k: [kos.h, kos.g], pvp: pvp ? 1 : 0, ab: autoBots ? 1 : 0, an: autoNb ? 1 : 0, hm: homes.map(h => [h.owner === 'h' ? 1 : h.owner === 'g' ? 2 : 0, h.locked ? 1 : 0]) });
+  send({ t: 'state', o, c, gv: moon ? 1 : 0, hp: [php.h.hp, php.g.hp], ko: [php.h.ko > 0 ? 1 : 0, php.g.ko > 0 ? 1 : 0], k: [kos.h, kos.g], pvp: pvp ? 1 : 0, ab: autoBots ? 1 : 0, an: autoNb ? 1 : 0, hm: homes.map(h => [h.owner === 'h' ? 1 : h.owner === 'g' ? 2 : 0, h.locked ? 1 : 0, h.lights[0] ? 1 : 0, h.lights[1] ? 1 : 0, ...h.paint]), lc: [php.h.license ? 1 : 0, php.g.license ? 1 : 0], $: [php.h.cash, php.g.cash], st: [php.h.stars, php.g.stars], jb: [php.h.job ? php.h.job.h : -1, php.g.job ? php.g.job.h : -1], tr: TRAFFIC.map(t => { const p = t.body.position, q = t.body.quaternion; return [r3(p.x), r3(p.y), r3(p.z), r3(q.x), r3(q.y), r3(q.z), r3(q.w)]; }) });
 }
 function onData(m) {
   if (!m || typeof m !== 'object') return;
@@ -2371,11 +3130,16 @@ function onData(m) {
     else if (m.t === 'fire' && (m.s === 'l' || m.s === 'r')) hostFire('g', m.s);
     else if (m.t === 'god') php.g.god = !!m.on;
     else if (m.t === 'police') callPolice('g');
+    else if (m.t === 'stopnow') devStop();
+    else if (m.t === 'license') buyLicense('g');
+    else if (m.t === 'cash' && ['cancel', 'give', 'surrender', 'reset'].includes(m.a)) hostMoneyAct('g', m.a);
+    else if (m.t === 'load' && !gLoaded) { gLoaded = true; applySave('g', m.none ? null : cleanSave(m)); }
     else if (m.t === 'stow' && (m.s === 'l' || m.s === 'r') && (m.slot === 'bl' || m.slot === 'br')) hostStow('g', m.s, m.slot);
     else if (m.t === 'draw' && (m.s === 'l' || m.s === 'r') && (m.slot === 'bl' || m.slot === 'br')) hostDraw('g', m.s, m.slot);
-    else if (m.t === 'home' && ['claim', 'unclaim', 'lock'].includes(m.a)) homeAction('g', m.a, (+m.h) | 0);
+    else if (m.t === 'home' && ['claim', 'unclaim', 'lock', 'paint', 'light'].includes(m.a)) homeAction('g', m.a, (+m.h) | 0, { k: +m.k || 0, c: +m.c || 0, r: +m.r || 0 });
     else if (m.t === 'fall') hurtPlayer('g', THREE.MathUtils.clamp(+m.a || 0, 0, 45), _gp.set(0, 0, 0), null);
     else if (m.t === 'rel' && (m.s === 'l' || m.s === 'r')) endGrab('g', m.s);
+    else if (m.t === 'spawn' && m.k === 'car' && !php.g.license && !m.dev) tellBanner('g', "You need a driver's license from JEEP CITY");
     else if (m.t === 'spawn' && MENU.includes(m.k)) spawnKind(m.k, new V3(+m.p[0] || 0, +m.p[1] || 0.5, +m.p[2] || 0), +m.y || 0, 'g');
     else if (m.t === 'undo') undo('g');
     else if (m.t === 'grav') toggleGravity();
@@ -2411,7 +3175,9 @@ function onData(m) {
     for (const o of [...objs]) if (!seen.has(o.id)) removeObj(o);
     moon = !!m.gv;
     if (m.hp) { php.h.hp = m.hp[0]; php.g.hp = m.hp[1]; php.h.ko = m.ko[0]; php.g.ko = m.ko[1]; kos.h = m.k[0]; kos.g = m.k[1]; pvp = !!m.pvp; autoBots = !!m.ab; autoNb = !!m.an; }
-    if (Array.isArray(m.hm)) m.hm.forEach((v, i) => { const h = homes[i]; if (!h) return; const own = [null, 'h', 'g'][v[0]] || null, lk = !!v[1]; if (h.owner !== own || h.locked !== lk) { h.owner = own; h.locked = lk; applyDoor(i); } });
+    if (Array.isArray(m.$) && Array.isArray(m.st) && Array.isArray(m.jb)) ['h', 'g'].forEach((p, i) => { php[p].license = Array.isArray(m.lc) && !!m.lc[i]; php[p].cash = +m.$[i] || 0; php[p].stars = THREE.MathUtils.clamp(+m.st[i] | 0, 0, 5); const jh = +m.jb[i]; php[p].job = jh >= 0 && HOUSES[jh] ? { h: jh } : null; });
+    if (Array.isArray(m.tr)) m.tr.forEach((a, i) => { const c = TRAFFIC[i]; if (!c || !Array.isArray(a) || a.length < 7) return; c.tp.set(+a[0] || 0, +a[1] || 0, +a[2] || 0); c.tq.set(+a[3] || 0, +a[4] || 0, +a[5] || 0, +a[6] || 1).normalize(); if (!c.seen) { c.seen = true; c.mesh.visible = true; c.mesh.position.copy(c.tp); c.mesh.quaternion.copy(c.tq); } });
+    if (Array.isArray(m.hm)) m.hm.forEach((v, i) => { const h = homes[i]; if (!h) return; const own = [null, 'h', 'g'][v[0]] || null, lk = !!v[1]; if (h.owner !== own || h.locked !== lk) { h.owner = own; h.locked = lk; applyDoor(i); } h.lights = [!!v[2], !!v[3]]; for (let k = 0; k < 3; k++) h.paint[k] = THREE.MathUtils.clamp(+v[4 + k] | 0, 0, PAINT[k].length - 1); });
   }
 }
 function guestInterp(dt) {
@@ -2449,6 +3215,7 @@ function updateNpcVisuals(dt) {
   camera.getWorldPosition(tv2);
   for (const o of objs) {
     const n = o.npc; if (!n) continue; const u = o.mesh.userData;
+    if (o.kind === 'clerk' && !o.rag && !o.ragVis) { const far = o.mesh.position.distanceToSquared(tv2) > 4900; o.mesh.visible = !far; if (far) { o.bar.visible = false; continue; } }   // clerks only drawn when you're near their store
     if (n.getP > 0) {
       const gp = getupPose(n), bend = Math.sin(Math.PI * gp.t);
       u.inner.rotation.x = gp.tilt; u.inner.position.y = gp.drop;
@@ -2457,8 +3224,8 @@ function updateNpcVisuals(dt) {
     } else {
       u.inner.rotation.x = 0; u.inner.position.y = 0;
       n.walk += n.spd * dt * 3.2; const sw = Math.sin(n.walk) * Math.min(1, n.spd / 1.5) * 0.6;
-      u.legs[0].rotation.x = sw; u.legs[1].rotation.x = -sw; u.arms[0].rotation.x = -sw * 0.6;
-      u.arms[1].rotation.x = n.punch > 0 ? -1.6 * n.punch : sw * 0.6;
+      u.legs[0].rotation.x = sw; u.legs[1].rotation.x = -sw; u.arms[0].rotation.x = n.punch < 0 ? 2.9 * n.punch : -sw * 0.6;
+      u.arms[1].rotation.x = n.punch > 0 ? -1.6 * n.punch : n.punch < 0 ? 2.9 * n.punch : sw * 0.6;
     }
     if (u.lights) { const on = Math.floor(performance.now() / 220) % 2 === 0 && n.hp > 0; u.lights[0].material.color.setHex(on ? 0xff2020 : 0x330808); u.lights[1].material.color.setHex(on ? 0x101030 : 0x2050ff); }
     if (u.bot) u.visorMat.emissiveIntensity = n.hp <= 0 ? 0 : (n.flash > 0 ? 3 : 1.2);
@@ -2479,7 +3246,7 @@ function hostRoom() {
     c.on('open', () => setBanner('Partner joined', 3));
     c.on('data', onData);
     c.on('close', () => {
-      conn = null; av.tgt = null; carInput.g = null; grabs.g.l = grabs.g.r = grabs.g.bl = grabs.g.br = null;
+      conn = null; gLoaded = false; av.tgt = null; carInput.g = null; grabs.g.l = grabs.g.r = grabs.g.bl = grabs.g.br = null;
       for (const o of objs) if (o.car) { if (o.car.seats.d === 'g') o.car.seats.d = null; if (o.car.seats.p === 'g') o.car.seats.p = null; }
       setBanner('Partner left', 3);
     });
@@ -2492,7 +3259,7 @@ function joinRoom(code) {
   status('Connecting…'); peer = new window.Peer();
   peer.on('open', () => {
     conn = peer.connect(PFX + code, { serialization: 'json' });
-    conn.on('open', () => { rig.position.set(-18, 0, 2); startGame('guest'); $('rtext').textContent = 'Connected. Put on your headset and enter VR.'; });
+    conn.on('open', () => { rig.position.set(-18, 0, 2); startGame('guest'); const d = readSave(); send(d ? { t: 'load', cash: d.cash, home: d.home, paint: d.paint, lic: d.lic ? 1 : 0 } : { t: 'load', none: 1 }); $('rtext').textContent = 'Connected. Put on your headset and enter VR.'; });
     conn.on('data', onData);
     conn.on('close', () => { setBanner('Lost connection to host', 6); for (const o of [...objs]) removeObj(o); mySeatGuest = null; });
   });
@@ -2504,7 +3271,8 @@ async function startGame(r) {
   role = r; started = true; $('menu').style.display = 'none';
   const mine = TEAM[myId()], theirs = TEAM[myId() === 'h' ? 'g' : 'h'];
   handL.userData.accent = handR.userData.accent = mine; av.suit.color.setHex(theirs); av.hands.forEach(h => h.userData.ringM.color.setHex(theirs));
-  if (isHost()) populate();
+  if (isHost()) { populate(); applySave('h', readSave()); }
+  initTraffic();
   const ok = navigator.xr && await navigator.xr.isSessionSupported('immersive-vr').catch(() => false);
   $('vrbtn').style.display = ok ? 'block' : 'none';
   if (!ok) $('rtext').textContent = 'No VR headset found in this browser. Open this page in the Meta Quest browser, or test on this screen.';
@@ -2529,6 +3297,154 @@ $('vrbtn').onclick = async () => {
 
 // ================= main loop =================
 const clock = new THREE.Clock(); let acc = 0;
+// ================= highway traffic (the host drives them, the partner just watches) =================
+const TSEG = []; let TLEN = 0;
+(() => {
+  const add = (len, f) => { TSEG.push({ s0: TLEN, len, f }); TLEN += len; };
+  const arc = (cx, cz, t0) => add(Math.PI / 2 * RC, (u, o) => { const t = t0 + u / RC, c = Math.cos(t), sn = Math.sin(t); o.x = cx + RC * c; o.z = cz + RC * sn; o.nx = c; o.nz = sn; o.tx = -sn; o.tz = c; });
+  const line = (x0, z0, tx, tz, nx, nz, len) => add(len, (u, o) => { o.x = x0 + tx * u; o.z = z0 + tz * u; o.nx = nx; o.nz = nz; o.tx = tx; o.tz = tz; });
+  line(-SXL, RZS, 1, 0, 0, -1, 2 * SXL); arc(SXL, ZLO, -Math.PI / 2);
+  line(RX, ZLO, 0, 1, 1, 0, ZHI - ZLO); arc(SXL, ZHI, 0);
+  line(SXL, RZN, -1, 0, 0, 1, 2 * SXL); arc(-SXL, ZHI, Math.PI / 2);
+  line(-RX, ZHI, 0, -1, -1, 0, ZHI - ZLO); arc(-SXL, ZLO, Math.PI);
+})();
+const _cl = { x: 0, z: 0, nx: 0, nz: 0, tx: 0, tz: 0 };
+function centerAt(s) { s = ((s % TLEN) + TLEN) % TLEN; for (const g of TSEG) if (s < g.s0 + g.len) { g.f(s - g.s0, _cl); return _cl; } const g = TSEG[TSEG.length - 1]; g.f(g.len, _cl); return _cl; }
+const TRAFFIC = [], TN = 10, LANES = { 1: [-3.05, -7.15], '-1': [3.05, 7.15] };
+const TRAFFIC_COLS = [0xd0312d, 0x2f6fd0, 0xf2f2f2, 0x2a2e35, 0xf2c230, 0x2fae4a, 0x8a9aa8, 0xe07a1f, 0x7a4fc0, 0x3fa0d0];
+const TH = [[0.9, 0.65, 2.2], [1.0, 1.05, 2.5], [0.95, 0.8, 2.5]];   // sedan, van, pickup half sizes
+const tMat = {}; const tm = c => tMat[c] || (tMat[c] = lam({ color: c }));
+function buildTrafficMesh(type, col) {
+  const g = new THREE.Group(), [hw, hh, hl] = TH[type], gy = -hh;
+  const B = (w, h, d, x, y, z, c) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), tm(c)); m.position.set(x, y, z); g.add(m); };
+  const glass = 0x24303c, light = 0xfff1b8, tail = 0xc8261e, trim = 0x2a2e35;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.26, 12).rotateZ(Math.PI / 2), tm(0x1a1a1a)); w.position.set(sx * (hw - 0.12), gy + 0.33, sz * (hl - 0.8)); g.add(w); }
+  if (type === 0) {
+    B(hw * 2, 0.55, hl * 2, 0, gy + 0.62, 0, col); B(hw * 2 - 0.2, 0.5, 2.1, 0, gy + 1.13, -0.15, glass); B(hw * 2 - 0.18, 0.08, 1.9, 0, gy + 1.41, -0.2, col);
+  } else if (type === 1) {
+    B(hw * 2, 1.65, hl * 2, 0, gy + 1.17, 0, col); B(hw * 2 - 0.2, 0.62, 0.06, 0, gy + 1.5, hl + 0.01, glass); B(hw * 2 + 0.02, 0.45, 2.6, 0, gy + 1.55, 0.6, glass);
+  } else {
+    B(hw * 2, 0.6, hl * 2, 0, gy + 0.65, 0, col); B(hw * 2 - 0.1, 0.8, 1.7, 0, gy + 1.35, 0.75, col); B(hw * 2 - 0.08, 0.42, 1.5, 0, gy + 1.42, 0.78, glass);
+    B(0.1, 0.4, 2.2, hw - 0.05, gy + 1.15, -1.2, col); B(0.1, 0.4, 2.2, -hw + 0.05, gy + 1.15, -1.2, col); B(hw * 2, 0.4, 0.1, 0, gy + 1.15, -hl + 0.05, col);
+  }
+  for (const sx of [-1, 1]) { B(0.36, 0.16, 0.05, sx * (hw - 0.3), gy + 0.75, hl + 0.01, light); B(0.32, 0.16, 0.05, sx * (hw - 0.28), gy + 0.75, -hl - 0.01, tail); }
+  B(hw * 2 + 0.04, 0.16, 0.12, 0, gy + 0.42, hl, trim); B(hw * 2 + 0.04, 0.16, 0.12, 0, gy + 0.42, -hl, trim);
+  return bakeGroup(g);
+}
+const _tq = new Q();
+function placeTraffic(c, snap, laneV = 0) {
+  const cl = centerAt(c.s), x = cl.x + cl.nx * c.d, z = cl.z + cl.nz * c.d, y = c.h[1] + 0.03, sp = Math.max(c.v, 2);
+  const yaw = Math.atan2(cl.tx * c.dir * sp + cl.nx * laneV, cl.tz * c.dir * sp + cl.nz * laneV), b = c.body;
+  _tq.setFromAxisAngle(UP, yaw); b.quaternion.set(_tq.x, _tq.y, _tq.z, _tq.w); b.angularVelocity.set(0, 0, 0);
+  if (snap) { b.position.set(x, y, z); b.velocity.set(0, 0, 0); } else b.velocity.set((x - b.position.x) / FIX, (y - b.position.y) / FIX, (z - b.position.z) / FIX);
+}
+function initTraffic() {
+  if (TRAFFIC.length) return;
+  for (let i = 0; i < TN; i++) {
+    const type = [0, 0, 1, 2, 0][i % 5], mesh = buildTrafficMesh(type, TRAFFIC_COLS[(i * 3) % TRAFFIC_COLS.length]); scene.add(mesh);
+    const dir = i % 2 ? -1 : 1, d = LANES[dir][(i >> 1) % 2];
+    const c = { i, type, h: TH[type], mesh, dir, d, dT: d, s: (i >> 1) * TLEN / 5 + (i % 2) * 90, v: 12, vmax: 14 + ((i * 7) % 5), wreck: 0, blockT: 0, laneCD: 0, tp: new V3(), tq: new Q(), body: null };
+    if (isHost()) {
+      const b = new CANNON.Body({ mass: 0, type: CANNON.Body.KINEMATIC, material: defMat, shape: new CANNON.Box(new CANNON.Vec3(c.h[0], c.h[1], c.h[2])) });
+      b.isTraffic = true; world.addBody(b); c.body = b;
+      b.addEventListener('collide', e => { if (c.wreck || c.hitBy) return; const src = e.body.oid !== undefined ? idMap.get(e.body.oid) : null; if (src && src.car && Math.abs(e.contact.getImpactVelocityAlongNormal()) > 7) c.hitBy = src; });
+      placeTraffic(c, true); mesh.position.copy(b.position); mesh.quaternion.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
+    } else mesh.visible = false;
+    TRAFFIC.push(c);
+  }
+  DEALER.show.forEach(([x, z, yaw], i) => {
+    const m = buildMesh('car', i + 3); m.position.set(x, 0.7, z); m.rotation.y = yaw; scene.add(m);
+    for (const [wx, wz] of JEEP.wheels) { const w = makeWheelMesh(); tv3.set(wx, 0, wz).applyAxisAngle(UP, yaw); w.position.set(x + tv3.x, JEEP.wheelR, z + tv3.z); w.quaternion.copy(m.quaternion); }
+  });
+  PARKED.forEach(([x, z, yaw], i) => { const m = buildTrafficMesh(i % 3 === 1 ? 2 : 0, TRAFFIC_COLS[(i * 7 + 3) % TRAFFIC_COLS.length]), t = i % 3 === 1 ? 2 : 0; m.position.set(x, TH[t][1] + 0.03, z); m.rotation.y = yaw; scene.add(m); });
+}
+function wreckTraffic(c) {   // rammed by a jeep: it spins out, then a fresh car shows up somewhere else
+  const b = c.body; c.wreck = 9; c.hitBy = null;
+  b.type = CANNON.Body.DYNAMIC; b.mass = 700; b.updateMassProperties(); b.linearDamping = 0.3; b.angularDamping = 0.35;
+  b.angularVelocity.set(0, (Math.random() * 2 - 1) * 2.5, 0); b.wakeUp();
+  emitEv({ e: 'tcrash', x: r3(b.position.x), z: r3(b.position.z) });
+}
+function respawnTraffic(c) {
+  const b = c.body; b.type = CANNON.Body.KINEMATIC; b.mass = 0; b.updateMassProperties(); b.velocity.set(0, 0, 0);
+  for (let k = 0; k < 30; k++) {
+    const s = Math.random() * TLEN, cl = centerAt(s), x = cl.x, z = cl.z;
+    if (['h', 'g'].some(p => Math.hypot(headPos[p].x - x, headPos[p].z - z) < 70)) continue;
+    if (TRAFFIC.some(o => o !== c && !o.wreck && Math.abs(((o.s - s) % TLEN + TLEN * 1.5) % TLEN - TLEN / 2) < 30)) continue;
+    c.s = s; break;
+  }
+  c.d = c.dT = LANES[c.dir][(Math.random() * 2) | 0]; c.v = 10; c.wreck = 0; c.blockT = 0; placeTraffic(c, true);
+}
+const trafficObs = [];
+function trafficStep() {
+  const obs = trafficObs; obs.length = 0;
+  for (const o of objs) if (o.car) obs.push(o.body.position.x, o.body.position.z);
+  const peds = ['h', 'g'].filter(p => (p === 'h' || (conn && conn.open)) && !seatOf(p) && php[p].ko <= 0);
+  for (const p of peds) obs.push(headPos[p].x, headPos[p].z);
+  for (const c of TRAFFIC) {
+    const b = c.body;
+    if (c.hitBy && !c.wreck) wreckTraffic(c);
+    if (c.wreck) { c.wreck -= FIX; if (c.wreck <= 0) respawnTraffic(c); continue; }
+    const cl = centerAt(c.s), fx = cl.tx * c.dir, fz = cl.tz * c.dir, px = b.position.x, pz = b.position.z;
+    let near = 99, ext = false;
+    for (let k = 0; k < obs.length; k += 2) {   // jeeps and people in front of us
+      const rx = obs[k] - px, rz = obs[k + 1] - pz, along = rx * fx + rz * fz; if (along <= 0.5 || along > 18) continue;
+      if (Math.abs(rx * fz - rz * fx) < 2.2 && along < near) { near = along; ext = true; }
+    }
+    for (const o of TRAFFIC) {   // other traffic in our lane (measured along the road, so curves work)
+      if (o === c || o.wreck || o.dir !== c.dir || Math.abs(o.d - c.d) > 2) continue;
+      const ds = (((o.s - c.s) * c.dir) % TLEN + TLEN) % TLEN; if (ds > 0.5 && ds < near) { near = ds; ext = false; }
+    }
+    const want = near < 7 ? 0 : Math.min(c.vmax, (near - 7) * 1.4);
+    c.v = Math.max(0, c.v + THREE.MathUtils.clamp(want - c.v, -10 * FIX, 3 * FIX));
+    if (near < 20) { c.blockT += FIX; if (ext && c.blockT > 0.7 && cooled('honk' + c.i, 6)) emitEv({ e: 'honk', x: r3(px), z: r3(pz) }); } else c.blockT = Math.max(0, c.blockT - FIX * 2);
+    c.laneCD -= FIX;
+    if (c.blockT > 1.2 && c.laneCD <= 0) { const L = LANES[c.dir]; c.dT = c.dT === L[0] ? L[1] : L[0]; c.laneCD = 6; c.blockT = 0; }
+    const dd = THREE.MathUtils.clamp(c.dT - c.d, -2.4 * FIX, 2.4 * FIX); c.d += dd;
+    c.s = (c.s + c.dir * c.v * FIX + TLEN) % TLEN;
+    placeTraffic(c, false, dd / FIX);
+    if (c.v > 5) for (const p of peds) {   // people standing on the highway get hit
+      const hp = headPos[p], rx = hp.x - px, rz = hp.z - pz;
+      if (Math.abs(rx * fx + rz * fz) < c.h[2] + 0.3 && Math.abs(rx * fz - rz * fx) < c.h[0] + 0.35 && cooled('run' + p, 1.5)) hurtPlayer(p, 12 + c.v * 1.5, tv3.set(fx, 0, fz), null);
+    }
+  }
+}
+function trafficVisual(dt) {
+  if (isHost()) { for (const c of TRAFFIC) { c.mesh.position.set(c.body.position.x, c.body.position.y, c.body.position.z); c.mesh.quaternion.set(c.body.quaternion.x, c.body.quaternion.y, c.body.quaternion.z, c.body.quaternion.w); } return; }
+  const k = 1 - Math.exp(-14 * dt);
+  for (const c of TRAFFIC) if (c.seen) { c.mesh.position.lerp(c.tp, k); c.mesh.quaternion.slerp(c.tq, k); }
+}
+// ---------- ambience: road hum near traffic, birdsong in town, a few birds overhead ----------
+let amb = null;
+function ambience(dt) {
+  if (!actx) return;
+  if (!amb) {
+    const len = actx.sampleRate * 2, buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0); let last = 0;
+    for (let i = 0; i < len; i++) { last = last * 0.985 + (Math.random() * 2 - 1) * 0.02; d[i] = last * 4; }
+    const src = actx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420; const g = actx.createGain(); g.gain.value = 0;
+    src.connect(f); f.connect(g); g.connect(actx.destination); src.start(); amb = { g, birdT: 4 };
+  }
+  camera.getWorldPosition(tv); let road = 0;
+  for (const c of TRAFFIC) { const p = c.mesh.position; road += Math.max(0, 1 - Math.hypot(p.x - tv.x, p.z - tv.z) / 45); }
+  amb.g.gain.setTargetAtTime(Math.min(0.14, road * 0.09), actx.currentTime, 0.25);
+  amb.birdT -= dt;
+  if (amb.birdT <= 0) { amb.birdT = 3 + Math.random() * 7; if (road < 0.2 && Math.abs(tv.x) < 110) { const f = 2300 + Math.random() * 1500, n = 2 + ((Math.random() * 3) | 0); for (let k = 0; k < n; k++) tone(f, f * 1.22, 0.07, 'sine', 0.022, k * 0.13); } }
+}
+const birdMat = new THREE.MeshBasicMaterial({ color: 0x3a3f45, side: THREE.DoubleSide }), wingGeo = new THREE.BufferGeometry();
+wingGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.12, 0.55, 0, -0.05, 0, 0, -0.12], 3));
+const birds = [];
+for (let i = 0; i < 7; i++) {
+  const g = new THREE.Group(), L = new THREE.Mesh(wingGeo, birdMat), R = new THREE.Mesh(wingGeo, birdMat); R.scale.x = -1; g.add(L, R); scene.add(g);
+  birds.push({ g, L, R, cx: (Math.random() * 2 - 1) * 70, cz: (Math.random() * 2 - 1) * 60, r: 14 + Math.random() * 22, h: 20 + Math.random() * 14, a: Math.random() * 6.3, w: (0.25 + Math.random() * 0.2) * (i % 2 ? 1 : -1), f: Math.random() * 6 });
+}
+function birdsStep(dt) {
+  for (const b of birds) {
+    b.a += b.w * dt; b.f += dt * 9;
+    b.g.position.set(b.cx + Math.cos(b.a) * b.r, b.h + Math.sin(b.a * 2) * 1.5, b.cz + Math.sin(b.a) * b.r);
+    b.g.rotation.y = -b.a + (b.w > 0 ? 0 : Math.PI);
+    const fl = Math.sin(b.f) * 0.5; b.L.rotation.z = fl; b.R.rotation.z = -fl;
+  }
+}
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05) || FIX;
   if (started) {
@@ -2539,8 +3455,8 @@ function frame() {
     if (isHost()) {
       if (conn && conn.open) updateAvatar(dt);
       camera.getWorldPosition(headPos.h); if (av.tgt) headPos.g.copy(av.head.position);
-      acc += dt; let n = 0; while (acc >= FIX && n < 3) { preStep(); world.step(FIX); processNpcImpacts(); combatStep(); simT += FIX; acc -= FIX; n++; } if (n === 3) acc = 0;
-      hostPlayers(dt); restockFood(); hostAutoSpawn(dt); for (const o of [...objs]) if (o.npc && o.npc.gone) removeObj(o);
+      acc += dt; let n = 0; while (acc >= FIX && n < 3) { trafficStep(); preStep(); world.step(FIX); processNpcImpacts(); combatStep(); simT += FIX; acc -= FIX; n++; } if (n === 3) acc = 0;
+      hostPlayers(dt); hostMoney(dt); hostStops(dt); restockFood(); hostAutoSpawn(dt); for (const o of [...objs]) if (o.npc && o.npc.gone) removeObj(o);
       syncFromBodies();
     } else { guestInterp(dt); updateAvatar(dt); }
     const ride = myRide(); handleRide(ride, dt);
@@ -2560,17 +3476,19 @@ function frame() {
       const canPull = !u.closed && !near && !ride && xr && pullTarget(s);
       const nearPhone = !phoneHand && !heldBy_(s) && holsterPoint(_hol) && _hol.distanceTo(tv) < 0.22;
       const bz = xr && !ride ? backZone(tv) : null, held = heldBy_(s);
-      const backCue = bz ? (held && K[held.kind].s === 'wpn' && !myBack[bz] ? 0x7ee08a : !held && myBack[bz] ? 0xf2c230 : 0) : 0;
+      const backCue = bz ? (held && stowable(held.kind) && !myBack[bz] ? 0x7ee08a : !held && myBack[bz] ? 0xf2c230 : 0) : 0;
       u.ringM.color.setHex((nearPhone ? 0xb07cff : 0) || backCue || (u.closed ? 0xffffff : near ? 0xf2c230 : canPull ? 0x4fd8ff : u.accent)); u.palm.scale.z = u.closed ? 0.8 : 1.15;
     }
-    placePhone(); drawPhone();
-    for (let i = 0; i < homes.length; i++) drawHomeSign(i);
+    placePhone(); drawPhone(); moneyVisuals();
+    for (let i = 0; i < homes.length; i++) { drawHomeSign(i); houseVisual(i); }
+    if (!ride) homeTouch();
     updateBeamPlayer(dt); netTick(dt, ride); drawWrist(!!ride);
   }
   camera.getWorldPosition(tv);
   sun.position.set(tv.x + 30, 60, tv.z + 20); sun.target.position.set(tv.x, 0, tv.z);
   if (bannerT > 0) { bannerT -= dt; banner.visible = true; banner.lookAt(tv); banner.material.opacity = Math.min(1, bannerT * 2); } else banner.visible = false;
   for (const c of clouds) { c.position.x += dt * 0.8; if (c.position.x > 230) c.position.x = -230; }
+  if (started) { trafficVisual(dt); ambience(dt); updateBubbles(dt); } birdsStep(dt);
   fadeShots(dt);
   renderer.render(scene, camera);
 }
