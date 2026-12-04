@@ -27,7 +27,7 @@
 </head>
 <body>
 <div id="menu" class="ov"><div class="card">
-  <h1>Proving Grounds</h1><div style="color:#9aa4af;font-size:14px;margin-top:-2px">v15</div>
+  <h1>Proving Grounds</h1><div style="color:#9aa4af;font-size:14px;margin-top:-2px">v16</div>
   <p>A VR physics sandbox for two. Explore the neighborhood, drive jeeps, grab snacks at the gas station, and fight.</p>
   <button class="pri" id="bSolo">Play solo</button>
   <button class="sec" id="bHost">Host a private room</button>
@@ -52,16 +52,16 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const V3 = THREE.Vector3, Q = THREE.Quaternion, UP = new V3(0, 1, 0);
 const $ = id => document.getElementById(id);
 const tv = new V3(), tv2 = new V3(), tv3 = new V3(), tq = new Q(), tq2 = new Q();
-const VERSION = 'v15';
+const VERSION = 'v16';
 const FIX = 1 / 72, PFX = 'proving-grounds-', MAXSPAWN = 90;
 
 // ================= renderer / scene =================
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.enabled = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
-renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFoveation(1);
+renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFoveation(1); renderer.xr.setFramebufferScaleFactor(0.9);
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xbfd9ef);
@@ -79,7 +79,7 @@ scene.add(new THREE.Mesh(new THREE.SphereGeometry(400, 24, 12), new THREE.Shader
 })));
 scene.add(new THREE.HemisphereLight(0xe4f1ff, 0x7a6a50, 1.35));
 const sun = new THREE.DirectionalLight(0xffe8c8, 2.7);
-sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+sun.castShadow = false; sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 140 });
 sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
@@ -95,7 +95,8 @@ const crateTex = ctex(128, 128, (x, w, h) => { x.fillStyle = '#a7743f'; x.fillRe
 const hazardTex = ctex(128, 128, (x, w, h) => { x.fillStyle = '#f2c230'; x.fillRect(0, 0, w, h); x.fillStyle = '#1d1d1f'; for (let i = -h; i < w; i += 48) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 24, 0); x.lineTo(i + 24 + h, h); x.lineTo(i + h, h); x.fill(); } }, 4, 1);
 const concreteTex = ctex(128, 128, (x, w, h) => { x.fillStyle = '#9b9a94'; x.fillRect(0, 0, w, h); speckle(x, w, h, 2500, 0.25, '0,0,0'); speckle(x, w, h, 1500, 0.2, '255,255,255'); }, 2, 3);
 
-const std = o => new THREE.MeshStandardMaterial(o);
+const lam = (o = {}) => { const { roughness, metalness, ...rest } = o; return new THREE.MeshLambertMaterial(rest); };
+const std = lam;
 const M = {
   crate: std({ map: crateTex, roughness: 0.85 }), barrel: std({ color: 0x2f5d86, roughness: 0.45, metalness: 0.4 }),
   ball: std({ color: 0xe2552b, roughness: 0.5 }), rock: std({ color: 0x8a8780, roughness: 0.95, flatShading: true }),
@@ -124,7 +125,7 @@ const N = {
   road: std({ color: 0x50545b, roughness: 0.95 }), walk: std({ color: 0xd5d1c8, roughness: 0.9 }), drive: std({ color: 0xa9a69e, roughness: 0.9 }),
   yellow: std({ color: 0xe8b923, roughness: 0.7 }), white: std({ color: 0xeeeeee, roughness: 0.7 }), trim: std({ color: 0xf4f1ea, roughness: 0.6 }),
   roof: std({ color: 0x4a4f57, roughness: 0.85 }), roof2: std({ color: 0x6b4a3a, roughness: 0.85 }), roof3: std({ color: 0x3d4a5c, roughness: 0.85 }),
-  glass: new THREE.MeshStandardMaterial({ color: 0x8fb8d8, roughness: 0.1, metalness: 0.5, transparent: true, opacity: 0.42 }),
+  glass: lam({ color: 0x8fb8d8, roughness: 0.1, metalness: 0.5, transparent: true, opacity: 0.42 }),
   floor: std({ color: 0xb08a5e, roughness: 0.8 }), tile: std({ color: 0xdcd9d2, roughness: 0.6 }),
   hedge: std({ color: 0x4a8a3a, roughness: 1 }), trunk: std({ color: 0x7a5636, roughness: 1 }), leaf: std({ color: 0x5aa048, roughness: 0.95 }), leaf2: std({ color: 0x7ab85a, roughness: 0.95 }),
   soil: std({ color: 0x5a4030, roughness: 1 }), chimney: std({ color: 0xa65a46, roughness: 0.9 }),
@@ -143,13 +144,17 @@ const FLOWERS = [0xff6b8a, 0xffd35c, 0xffffff, 0xb07cff, 0xff8a3d].map(c => std(
 const rampMeshes = [], staticMeshes = [], walls2D = [], bins = new Map(), _m4 = new THREE.Matrix4(), ONE = new V3(1, 1, 1), QI = new Q();
 function deco(geo, mat, pos, quat, scale) { const g = geo.clone(); g.applyMatrix4(_m4.compose(pos, quat || QI, scale || ONE)); if (!bins.has(mat)) bins.set(mat, []); bins.get(mat).push(g); }
 const boxGeo = new THREE.BoxGeometry(1, 1, 1), planeGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+let SG = null;
+function beginStatic(x, z) { SG = new CANNON.Body({ mass: 0, material: defMat }); SG.position.set(x, 0, z); }
+function endStatic() { if (SG && SG.shapes.length) world.addBody(SG); SG = null; }
 function addStatic(h, pos, quat, mat, o = {}) {
   if (!o.noDraw) deco(boxGeo, mat, pos, quat, new V3(h[0] * 2, h[1] * 2, h[2] * 2));
   if (o.noPhys) return null;
   const ph = [h[0], h[1], h[2]];
   if (!quat && !o.noBlock && h[1] * 2 > 1.5 && Math.max(h[0], h[2]) > 0.5) { if (h[0] < 0.25) ph[0] = 0.25; if (h[2] < 0.25) ph[2] = 0.25; }
-  const b = new CANNON.Body({ mass: 0, material: defMat, shape: new CANNON.Box(new CANNON.Vec3(ph[0], ph[1], ph[2])) });
-  b.position.set(pos.x, pos.y, pos.z); if (quat) b.quaternion.set(quat.x, quat.y, quat.z, quat.w); world.addBody(b);
+  const shape = new CANNON.Box(new CANNON.Vec3(ph[0], ph[1], ph[2])); let b;
+  if (SG) { SG.addShape(shape, new CANNON.Vec3(pos.x - SG.position.x, pos.y, pos.z - SG.position.z), quat ? new CANNON.Quaternion(quat.x, quat.y, quat.z, quat.w) : undefined); b = SG; }
+  else { b = new CANNON.Body({ mass: 0, material: defMat, shape }); b.position.set(pos.x, pos.y, pos.z); if (quat) b.quaternion.set(quat.x, quat.y, quat.z, quat.w); world.addBody(b); }
   if (!quat && !o.noBlock && h[1] * 2 > 0.5 && pos.y - h[1] < 1.2) walls2D.push({ x0: pos.x - h[0], x1: pos.x + h[0], z0: pos.z - h[2], z1: pos.z + h[2] });
   return b;
 }
@@ -164,7 +169,7 @@ function staticRamp(x, z, h, tilt, yaw = 0) {
 }
 function signMesh(w, h, draw, pos, yaw = 0) {
   const t = ctex(512, Math.round(512 * h / w), draw); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, roughness: 0.6, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.25 }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), lam({ map: t, roughness: 0.6, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.25 }));
   m.position.copy(pos); m.rotation.y = yaw; scene.add(m); staticMeshes.push(m); return m;
 }
 
@@ -188,7 +193,7 @@ for (let x = -90; x <= 90; x += 22) for (const zs of [-7.4, 7.4]) {
 staticRamp(84, 0, [4, 0.25, 6], 0.24, -Math.PI / 2);
 staticRamp(-84, 0, [4, 0.25, 6], 0.24, Math.PI / 2);
 // soft drifting clouds
-const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0xffffff, emissiveIntensity: 0.3, fog: false });
+const cloudMat = lam({ color: 0xffffff, roughness: 1, emissive: 0xffffff, emissiveIntensity: 0.3, fog: false });
 const clouds = [];
 for (let i = 0; i < 12; i++) {
   const parts = [], n = 4 + ((Math.random() * 3) | 0);
@@ -196,11 +201,11 @@ for (let i = 0; i < 12; i++) {
   const m = new THREE.Mesh(mergeGeometries(parts), cloudMat), a = Math.random() * Math.PI * 2, r = 90 + Math.random() * 110;
   m.position.set(Math.cos(a) * r, 55 + Math.random() * 25, Math.sin(a) * r); m.rotation.y = Math.random() * 6; scene.add(m); clouds.push(m);
 }
+const hillMat = std({ color: 0x7f9a86, flatShading: true });
 // distant hills
 for (let i = 0; i < 12; i++) {
   const a = i / 12 * Math.PI * 2 + Math.random() * 0.3, r = 230 + Math.random() * 40, hgt = 20 + Math.random() * 30;
-  const mt = new THREE.Mesh(new THREE.ConeGeometry(45 + Math.random() * 30, hgt, 7), std({ color: 0x7f9a86, roughness: 1, flatShading: true }));
-  mt.position.set(Math.cos(a) * r, hgt / 2 - 1, Math.sin(a) * r); scene.add(mt);
+  deco(new THREE.ConeGeometry(45 + Math.random() * 30, hgt, 7), hillMat, new V3(Math.cos(a) * r, hgt / 2 - 1, Math.sin(a) * r));
 }
 
 // ---------- trees ----------
@@ -216,6 +221,7 @@ for (const xc of SX) for (const z of [-24, 24]) for (const s of [-1, 1]) tree(xc
 const roofGeo = new THREE.ConeGeometry(1, 1, 4, 1).rotateY(Math.PI / 4);
 const POI = [];
 function house(cx, cz, face, si, ri, streetZ = 0) {
+  beginStatic(cx, cz);
   const W = 10, D = 8, H = 3, t = 0.2, wall = SIDING[si % SIDING.length];
   const B = (x0, x1, y0, y1, a, b, mat, o) => { const z0 = cz + face * a, z1 = cz + face * b; return box(cx + x0, cx + x1, y0, y1, Math.min(z0, z1), Math.max(z0, z1), mat, o); };
   // outer walls; the front one has a doorway in the middle
@@ -256,6 +262,7 @@ function house(cx, cz, face, si, ri, streetZ = 0) {
   B(-4.2, -4.1, 0, 1.0, D / 2 + yard - 0.6, D / 2 + yard - 0.5, N.mail); B(-4.35, -3.95, 1.0, 1.25, D / 2 + yard - 0.75, D / 2 + yard - 0.35, N.mail, { noPhys: true });
   tree(cx - 3, cz - face * (D / 2 + 2));
   POI.push({ x: cx - 1.5, z: cz + face * 2 }, { x: cx + 1, z: cz - face * 2 });
+  endStatic();
 }
 [-56, -26, -14, 14, 26, 56].forEach((x, i) => house(x, 18, -1, i, i));
 [-56, -26, -14, 56].forEach((x, i) => house(x, -18, 1, i + 3, i + 1));
@@ -263,6 +270,7 @@ function house(cx, cz, face, si, ri, streetZ = 0) {
 [-56, -26, -14, 56].forEach((x, i) => house(x, -42, -1, i + 5, i + 3, -60));          // south blocks, facing the outer street
 // skate park beyond the north outer street
 flat(-34, -6, 68, 96, 0.014, N.concrete);
+beginStatic(-20, 82);
 staticRamp(-28, 78, [2, 0.2, 2.6], 0.32, 0);
 staticRamp(-12, 86, [2, 0.2, 2.6], 0.32, Math.PI);
 staticRamp(-20, 90, [1.6, 0.18, 2], 0.3, -Math.PI / 2);
@@ -271,8 +279,10 @@ staticRamp(-20, 84.9, [3, 0.12, 1.1], 0.42, Math.PI); staticRamp(-20, 77.1, [3, 
 box(-31, -24, 0.45, 0.5, 89.95, 90.05, M.metal, { noBlock: true }); for (const x of [-30.5, -27.5, -24.5]) box(x - 0.03, x + 0.03, 0, 0.45, 89.97, 90.03, M.metal, { noBlock: true });   // grind rail
 for (const [x, z] of [[-33, 72], [-33, 80], [-7, 72], [-7, 92]]) { box(x - 0.9, x + 0.9, 0.4, 0.48, z - 0.25, z + 0.25, N.wood); box(x - 0.85, x - 0.75, 0, 0.4, z - 0.2, z + 0.2, M.metal, { noPhys: true }); box(x + 0.75, x + 0.85, 0, 0.4, z - 0.2, z + 0.2, M.metal, { noPhys: true }); }   // benches
 for (const [x, z] of [[-36, 70], [-36, 84], [-36, 96], [-4, 70], [-4, 84], [-4, 96], [-20, 99]]) tree(x, z);
+endStatic();
 
 // ---------- gas station + mini mart (south side of main street) ----------
+beginStatic(20, -25);
 flat(8, 32, -42, -8, 0.013, N.concrete);
 box(12, 28, 5.0, 5.4, -21, -11, N.canopy);
 box(11.9, 28.1, 4.95, 5.5, -21.1, -20.95, N.red, { noPhys: true }); box(11.9, 28.1, 4.95, 5.5, -11.05, -10.9, N.red, { noPhys: true });
@@ -306,6 +316,7 @@ box(18, 28.5, 2.1, 2.2, -39.8, -39.1, N.fridge, { noBlock: true }); box(17.9, 18
 walls2D.push({ x0: 17.9, x1: 28.6, z0: -39.8, z1: -39.1 });
 POI.push({ x: 21.25, z: -35 }, { x: 24.75, z: -35 }, { x: 15, z: -30 }, { x: 20, z: -22 });
 box(31, 31.2, 0, 5.2, -9.1, -8.9, M.metal);
+endStatic();
 signMesh(3.6, 1.8, (x, w, h) => { x.fillStyle = '#c8261e'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = '900 96px system-ui,sans-serif'; x.fillText('FUEL STOP', w / 2, h * 0.5); x.font = '600 40px system-ui,sans-serif'; x.fillText('Food · Drinks · Snacks', w / 2, h * 0.8); }, new V3(31.1, 6.1, -9));
 signMesh(5.5, 0.6, (x, w, h) => { x.fillStyle = '#c8261e'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '800 40px system-ui,sans-serif'; x.fillText('MINI MART', w / 2, h / 2); }, new V3(20, 3.58, -27.42));
 
@@ -360,7 +371,7 @@ function findPath(sx, sz, tx, tz) {
   const H = c => { const dx = Math.abs(c % NW - ti), dz = Math.abs(((c / NW) | 0) - tj); return dx + dz - 0.5858 * Math.min(dx, dz); };
   seenS[s] = id; gS[s] = 0; came[s] = -1; hpush(H(s), s);
   let it = 0, found = false;
-  while (hF.length && it++ < 40000) {
+  while (hF.length && it++ < 15000) {
     const c = hpop(); if (doneS[c] === id) continue; doneS[c] = id;
     if (c === t) { found = true; break; }
     const ci = c % NW, cj = (c / NW) | 0;
@@ -394,7 +405,7 @@ function navSteer(n, pos, goal, speed) {
     const moved = n.pathGoal ? Math.hypot(n.pathGoal.x - goal.x, n.pathGoal.z - goal.z) : 99;
     if ((!n.path || n.replan <= 0 || moved > 3) && pathBudget > 0) {
       pathBudget--; n.path = findPath(pos.x, pos.z, goal.x, goal.z); n.pi = 0;
-      n.replan = 1.2 + Math.random() * 0.6; n.pathGoal = { x: goal.x, z: goal.z };
+      n.replan = 1.8 + Math.random() * 1.2; n.pathGoal = { x: goal.x, z: goal.z };
     }
     if (n.path && n.path.length) {
       while (n.pi < n.path.length - 1 && Math.hypot(n.path[n.pi].x - pos.x, n.path[n.pi].z - pos.z) < 0.6) n.pi++;
@@ -510,10 +521,33 @@ function geoOf(kind) {
   else g = kind === 'bigball' ? new THREE.IcosahedronGeometry(k.r, 1) : new THREE.SphereGeometry(k.r, 22, 14);
   return geoCache[kind] = g;
 }
+const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const _bInv = new THREE.Matrix4(), _bRel = new THREE.Matrix4(), _bc = new THREE.Color();
+function bakeGroup(root, skip) {
+  root.updateMatrixWorld(true); _bInv.copy(root.matrixWorld).invert();
+  const meshes = [];
+  const visit = o => { if (o !== root && skip && skip(o)) return; if (o.isMesh && o.material && !Array.isArray(o.material) && !o.material.transparent && !o.material.map) meshes.push(o); for (const c of o.children) visit(c); };
+  visit(root);
+  if (meshes.length < 2) return root;
+  const geos = meshes.map(m => {
+    const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+    g.applyMatrix4(_bRel.multiplyMatrices(_bInv, m.matrixWorld));
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    const mt = m.material; _bc.copy(mt.color || _bc.set(0xffffff));
+    if (mt.emissive) { const e = (mt.emissiveIntensity ?? 1) * 0.6; _bc.r = Math.min(1, _bc.r + mt.emissive.r * e); _bc.g = Math.min(1, _bc.g + mt.emissive.g * e); _bc.b = Math.min(1, _bc.b + mt.emissive.b * e); }
+    const n = g.attributes.position.count, col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { col[i * 3] = _bc.r; col[i * 3 + 1] = _bc.g; col[i * 3 + 2] = _bc.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
+  });
+  const merged = mergeGeometries(geos, false); geos.forEach(g => g.dispose()); if (!merged) return root;
+  for (const m of meshes) if (m.parent) m.parent.remove(m);
+  root.add(new THREE.Mesh(merged, vcMat)); return root;
+}
+function disposeBaked(obj) { obj.traverse(o => { if (o.isMesh && o.material === vcMat) o.geometry.dispose(); }); }
 function buildMesh(kind, id) {
-  if (kind === 'car') return buildCarMesh(id);
-  if (K[kind].food) return buildFood(kind, id || 0);
-  if (K[kind].s === 'wpn') return buildWeapon(kind);
+  if (kind === 'car') return bakeGroup(buildCarMesh(id));
+  if (K[kind].food) return bakeGroup(buildFood(kind, id || 0));
+  if (K[kind].s === 'wpn') return bakeGroup(buildWeapon(kind));
   if (K[kind].s === 'npc') return kind === 'neighbor' ? buildNeighbor(id || 0) : buildNpc(kind);
   const k = K[kind], m =new THREE.Mesh(geoOf(kind), kind === 'ramp' ? rampMats : M[k.mat]);
   m.castShadow = m.receiveShadow = true;
@@ -521,6 +555,7 @@ function buildMesh(kind, id) {
   if (kind === 'pin') { band(0.092, 0.092, 0.04, 0.13, M.red); band(0.092, 0.092, 0.02, 0.07, M.red); }
   if (kind === 'cone') band(0.088, 0.115, 0.08, 0.0, M.white);
   if (kind === 'barrel') { band(0.31, 0.31, 0.04, 0.25, M.metal); band(0.31, 0.31, 0.04, -0.25, M.metal); }
+  if (m.children.length) { const grp = new THREE.Group(); grp.add(m); return bakeGroup(grp); }
   return m;
 }
 function shapeOf(k) {
@@ -531,7 +566,7 @@ function shapeOf(k) {
 }
 const JEEP_COLORS = [0x4b5d32, 0x1f2326, 0xb3261e, 0xc2a878, 0xe9e9e6, 0x2f5d86, 0xd9792b];
 const jeepPaint = {};
-const jeepGlass = new THREE.MeshStandardMaterial({ color: 0x9cc4dd, roughness: 0.05, metalness: 0.4, transparent: true, opacity: 0.35, side: THREE.DoubleSide });
+const jeepGlass = lam({ color: 0x9cc4dd, roughness: 0.05, metalness: 0.4, transparent: true, opacity: 0.35, side: THREE.DoubleSide });
 function buildCarMesh(id = 0) {
   const col = JEEP_COLORS[id % JEEP_COLORS.length];
   const paint = jeepPaint[col] || (jeepPaint[col] = std({ color: col, roughness: 0.45, metalness: 0.2 }));
@@ -648,6 +683,7 @@ function buildNeighbor(id) {
   const smile = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.006, 4, 10, Math.PI), M.dark); smile.rotation.z = Math.PI; smile.position.set(0, 0.6, 0.118); g.add(smile);
   const legs = [limbPivot(g, -0.09, -0.16, 0.065, 0.7, pants, M.dark, [0.065, 0.045, 0.11]), limbPivot(g, 0.09, -0.16, 0.065, 0.7, pants, M.dark, [0.065, 0.045, 0.11])];
   const arms = [limbPivot(g, -0.235, 0.38, 0.05, 0.56, shirt, skin, [0.05, 0.05, 0.05]), limbPivot(g, 0.235, 0.38, 0.05, 0.56, shirt, skin, [0.05, 0.05, 0.05])];
+  bakeGroup(g, o => legs.includes(o) || arms.includes(o)); for (const p of [...legs, ...arms]) bakeGroup(p);
   g.userData = { legs, arms, bot: false, kind: 'neighbor', mats: { shirt, pants, head: skin, hand: skin, hair } };
   return wrapNpc(g);
 }
@@ -662,13 +698,14 @@ function buildNpc(kind) {
   blob(g, joint, 0, -0.1, 0, 0.17, 0.1, 0.13);
   blob(g, joint, 0, 0.5, 0, 0.05, 0.05, 0.05);
   blob(g, skin, 0, 0.64, 0, 0.14, 0.14, 0.14);
-  const visorMat = bot ? new THREE.MeshStandardMaterial({ color: 0x330000, emissive: 0xff3a22, emissiveIntensity: 1.2, roughness: 0.2 }) : M.dark;
+  const visorMat = bot ? lam({ color: 0x330000, emissive: 0xff3a22, emissiveIntensity: 1.2, roughness: 0.2 }) : M.dark;
   const visor = new THREE.Mesh(cap(0.035, 0.14), visorMat); visor.rotation.z = Math.PI / 2; visor.position.set(0, 0.655, 0.115); g.add(visor);
   if (bot) for (const sx of [-1, 1]) blob(g, trim, sx * 0.14, 0.64, 0, 0.03, 0.05, 0.05);   // ear lights
   if (!bot) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.016, 8, 20), M.red); t.position.set(0, 0.22, 0.14); g.add(t); blob(g, M.red, 0, 0.22, 0.14, 0.03, 0.03, 0.01); }
   for (const sx of [-1, 1]) blob(g, trim, sx * 0.24, 0.4, 0, 0.075, 0.07, 0.075);   // shoulders
   const legs = [limbPivot(g, -0.1, -0.14, 0.07, 0.74, skin, joint, [0.075, 0.05, 0.12]), limbPivot(g, 0.1, -0.14, 0.07, 0.74, skin, joint, [0.075, 0.05, 0.12])];
   const arms = [limbPivot(g, -0.27, 0.38, 0.055, 0.6, skin, trim, [0.065, 0.065, 0.065]), limbPivot(g, 0.27, 0.38, 0.055, 0.6, skin, trim, [0.065, 0.065, 0.065])];
+  bakeGroup(g, o => legs.includes(o) || arms.includes(o) || o === visor); for (const p of [...legs, ...arms]) bakeGroup(p);
   g.userData = { legs, arms, visor, visorMat, bot, kind, mats: { shirt: skin, pants: skin, head: skin, hand: trim, visor: bot ? visorMat : null, trim, joint } };
   return wrapNpc(g);
 }
@@ -696,7 +733,8 @@ function addObj(kind, pos, quat, owner, id) {
   o.mesh.position.copy(pos); o.mesh.quaternion.copy(quat); scene.add(o.mesh);
   if (kind === 'car') {
     o.car = { wheels: [0, 1, 2, 3].map(i => { const w = makeWheelMesh(); w.position.set(i % 2 ? -0.85 : 0.85, -0.35, i < 2 ? 1.3 : -1.3).applyQuaternion(quat).add(pos); w.quaternion.copy(quat); return w; }), wt: [0, 1, 2, 3].map(i => ({ p: new V3(i % 2 ? -0.85 : 0.85, -0.35, i < 2 ? 1.3 : -1.3).applyQuaternion(quat).add(pos), q: new Q().copy(quat) })), seats: { d: null, p: null }, steer: 0, vehicle: null, eSign: -1, sSign: 1, eCal: false, sCal: false, eT: 0, sT: 0 };
-    if (isHost()) { o.car.vehicle = makeVehicle(pos, quat); o.body = o.car.vehicle.chassisBody; }
+    o.car.ws = [0, 0, 0, 0].map(() => ({ d: JEEP.rest, hit: false })); o.car.spin = 0;
+    if (isHost()) o.body = makeChassis(pos, quat);
   } else if (isHost()) {
     const k = K[kind];
     o.body = new CANNON.Body({ mass: k.m, material: k.bounce ? bounceMat : defMat }); addShapes(o.body, kind);
@@ -717,27 +755,23 @@ function removeObj(o) {
   if (!idMap.has(o.id)) return;
   for (const pid of ['h', 'g']) for (const s of ['l', 'r']) if (grabs[pid][s]?.o === o) grabs[pid][s] = null;
   for (const s of ['l', 'r']) if (guestHold[s]?.o === o) guestHold[s] = null;
-  scene.remove(o.mesh); if (o.bar) scene.remove(o.bar);
+  scene.remove(o.mesh); disposeBaked(o.mesh); if (o.bar) scene.remove(o.bar);
   const wasRag = !!o.rag; if (o.rag) destroyRag(o);
-  if (o.ragVis) { o.ragVis.forEach(p => scene.remove(p.mesh)); o.ragVis = null; }
-  if (o.car) { o.car.wheels.forEach(w => scene.remove(w)); if (o.car.vehicle) o.car.vehicle.removeFromWorld(world); }
-  else if (o.body && !wasRag) world.removeBody(o.body);
+  if (o.ragVis) { o.ragVis.forEach(p => { scene.remove(p.mesh); disposeBaked(p.mesh); }); o.ragVis = null; }
+  if (o.car) o.car.wheels.forEach(w => scene.remove(w));
+  if (o.body && !wasRag) world.removeBody(o.body);
   idMap.delete(o.id); objs = objs.filter(x => x !== o);
 }
-function makeVehicle(pos, quat) {
-  const ch = new CANNON.Body({ mass: 180, material: defMat });
-  ch.addShape(new CANNON.Box(new CANNON.Vec3(0.95, 0.3, 2.0)), new CANNON.Vec3(0, 0.15, 0));
+// ---------- jeep: a single rigid body with our own 4-ray spring suspension and arcade driving ----------
+const JEEP = { mass: 300, wheelR: 0.4, rest: 0.35, k: 6200, damp: 950, attachY: -0.07, wheels: [[0.85, 1.3], [-0.85, 1.3], [0.85, -1.3], [-0.85, -1.3]], wheelBase: 2.6, maxSpeed: 17, revSpeed: 6, accel: 8, brake: 16, maxSteer: 0.6 };
+function makeChassis(pos, quat) {
+  const ch = new CANNON.Body({ mass: JEEP.mass, material: defMat });
+  ch.addShape(new CANNON.Box(new CANNON.Vec3(0.95, 0.32, 2.0)), new CANNON.Vec3(0, 0.12, 0));
   ch.position.set(pos.x, pos.y, pos.z); ch.quaternion.set(quat.x, quat.y, quat.z, quat.w);
-  ch.allowSleep = false; ch.angularDamping = 0.55;
-  const v = new CANNON.RaycastVehicle({ chassisBody: ch, indexRightAxis: 0, indexUpAxis: 1, indexForwardAxis: 2 });
-  for (const [x, z] of [[0.85, 1.3], [-0.85, 1.3], [0.85, -1.3], [-0.85, -1.3]]) v.addWheel({
-    radius: 0.4, directionLocal: new CANNON.Vec3(0, -1, 0), axleLocal: new CANNON.Vec3(-1, 0, 0), chassisConnectionPointLocal: new CANNON.Vec3(x, 0, z),
-    suspensionStiffness: 48, suspensionRestLength: 0.35, frictionSlip: 1.8, dampingRelaxation: 2.3, dampingCompression: 4.4,
-    maxSuspensionForce: 100000, rollInfluence: 0.003, maxSuspensionTravel: 0.5, customSlidingRotationalSpeed: -30, useCustomSlidingRotationalSpeed: true
-  });
-  v.addToWorld(world); return v;
+  ch.allowSleep = false; ch.angularDamping = 0.6; ch.linearDamping = 0.05;
+  ch.collisionFilterGroup = 2;   // wheel rays skip vehicles, so a jeep never "stands" on itself
+  world.addBody(ch); return ch;
 }
-
 // ================= hands =================
 function makeHand(accent) {
   const g = new THREE.Group();
@@ -837,7 +871,7 @@ function pullTarget(s) {
 const _hp = new V3(), _hd = new V3(), _ho = new V3();
 function nearestGrabbable(p) {
   let best = null, bd = 0.2;
-  for (const o of objs) { if (o.static || o.car) continue; const d = distToObj(p, o); if (d < bd) { bd = d; best = o; } }
+  for (const o of objs) { if (o.static || o.car || o.mesh.position.distanceToSquared(p) > 4) continue; const d = distToObj(p, o); if (d < bd) { bd = d; best = o; } }
   return best;
 }
 
@@ -851,38 +885,68 @@ for (const pid of ['h', 'g']) for (const s of ['l', 'r']) {
 // ================= cars =================
 const carInput = { h: null, g: null };
 const seatOf = pid => { for (const o of objs) if (o.car) { if (o.car.seats.d === pid) return { o, seat: 'd' }; if (o.car.seats.p === pid) return { o, seat: 'p' }; } return null; };
+const _ray = new CANNON.RaycastResult(), _rf = new CANNON.Vec3(), _rt = new CANNON.Vec3(), _wp = new CANNON.Vec3(), _wv = new CANNON.Vec3(), _r = new CANNON.Vec3();
 function driveCar(o) {
-  const c = o.car, v = c.vehicle, ch = v.chassisBody, inp = c.seats.d ? carInput[c.seats.d] : null;
-  const fwd = ch.quaternion.vmult(new CANNON.Vec3(0, 0, 1)); const speed = ch.velocity.dot(fwd);   // + = moving toward the jeep's nose
-  const gas = inp ? inp.g : 0, brk = inp ? inp.b : 0, st = inp ? inp.s : 0;
-  // self-check: the first real push of the gas tells us which engine direction moves the jeep nose-first
-  if (!c.eCal && gas > 0.3) { c.eT += FIX; if (c.eT > 0.4 && Math.abs(speed) > 0.7) { if (speed < 0) c.eSign = -c.eSign; c.eCal = true; } }
-  // self-check for steering: stick left must turn the jeep left (positive yaw rate while driving forward)
-  if (!c.sCal && speed > 2 && Math.abs(st) > 0.5) {
-    c.sT += FIX; const yr = ch.angularVelocity.dot(ch.quaternion.vmult(new CANNON.Vec3(0, 1, 0)));
-    if (c.sT > 0.35 && Math.abs(yr) > 0.12) { if (Math.sign(yr) !== Math.sign(st)) c.sSign = -c.sSign; c.sCal = true; }
+  const c = o.car, ch = o.body, q = ch.quaternion, inp = c.seats.d ? carInput[c.seats.d] : null;
+  const up = q.vmult(new CANNON.Vec3(0, 1, 0)), fwd = q.vmult(new CANNON.Vec3(0, 0, 1)), right = q.vmult(new CANNON.Vec3(-1, 0, 0));
+  // 1) suspension: a spring under each wheel pushes the body up
+  let grounded = 0;
+  for (let i = 0; i < 4; i++) {
+    const [lx, lz] = JEEP.wheels[i], w = c.ws[i];
+    q.vmult(_wp.set(lx, JEEP.attachY, lz), _wp); _wp.vadd(ch.position, _rf);
+    _rf.vadd(up.scale(-(JEEP.rest + JEEP.wheelR + 0.25)), _rt);
+    _ray.reset(); world.raycastClosest(_rf, _rt, { collisionFilterMask: 1, skipBackfaces: true }, _ray);
+    if (_ray.hasHit) {
+      const dist = _ray.distance - JEEP.wheelR, comp = JEEP.rest - dist;
+      w.d = Math.max(0.02, Math.min(JEEP.rest, dist)); w.hit = comp > -0.02;
+      if (comp > 0) {
+        ch.getVelocityAtWorldPoint(_rf, _wv); const vUp = _wv.dot(up);
+        const F = Math.max(0, JEEP.k * comp - JEEP.damp * vUp);
+        _r.copy(_rf); _r.vsub(ch.position, _r); ch.applyForce(up.scale(F), _r); grounded++;
+      }
+    } else { w.d = JEEP.rest; w.hit = false; }
   }
-  const maxSt = 0.55 / (1 + Math.abs(speed) * 0.06);
-  c.steer += (st * maxSt * c.sSign - c.steer) * 0.15;
-  v.setSteeringValue(c.steer, 0); v.setSteeringValue(c.steer, 1);
-  let force = 0, brake = 0;
-  if (gas > 0.05 && speed < 17) force = gas * 1100;
-  if (brk > 0.05) { if (speed > 0.8) brake = brk * 350; else if (speed > -10) force = -brk * 700; }
-  if (gas <= 0.05 && brk <= 0.05) brake = 8;
-  for (let i = 0; i < 4; i++) { v.applyEngineForce(i >= 2 ? force * c.eSign : 0, i); v.setBrake(brake, i); }
-  // anti-roll: acts like a very low centre of gravity, gently pulling the jeep back onto its wheels
-  const up = ch.quaternion.vmult(new CANNON.Vec3(0, 1, 0)), w = ch.angularVelocity;
-  const ax = up.cross(new CANNON.Vec3(0, 1, 0)), k = up.y > 0.2 ? 14 : 5;
+  const gas = inp ? inp.g : 0, brk = inp ? inp.b : 0, st = inp ? inp.s : 0;
+  const vF = ch.velocity.dot(fwd), g = grounded / 4;
+  // 2) steering wheel angle, softer at speed
+  const maxSt = JEEP.maxSteer / (1 + Math.abs(vF) * 0.07);
+  c.steer += (st * maxSt - c.steer) * Math.min(1, FIX * 8);
+  if (g > 0) {
+    // 3) throttle / brake / reverse as a target speed
+    let target = 0, acc = 2.5;   // coasting slowly rolls to a stop
+    if (gas > 0.05) { target = JEEP.maxSpeed * gas; acc = JEEP.accel; }
+    if (brk > 0.05) { if (vF > 0.6) { target = 0; acc = JEEP.brake * brk; } else { target = -JEEP.revSpeed * brk; acc = JEEP.accel * 0.7; } }
+    if (gas > 0.05 && vF < -0.6) acc = JEEP.brake;   // gas while rolling backwards = brake first
+    const dv = THREE.MathUtils.clamp(target - vF, -acc * FIX, acc * FIX) * g;
+    ch.velocity.x += fwd.x * dv; ch.velocity.y += fwd.y * dv; ch.velocity.z += fwd.z * dv;
+    // 4) tyre grip: kill most sideways sliding
+    const vL = ch.velocity.dot(right), kill = vL * Math.min(1, 12 * FIX) * g;
+    ch.velocity.x -= right.x * kill; ch.velocity.y -= right.y * kill; ch.velocity.z -= right.z * kill;
+    // 5) turning like a real car: yaw rate = speed x tan(steer) / wheelbase
+    const wantYaw = vF * Math.tan(c.steer) / JEEP.wheelBase, wUp = ch.angularVelocity.dot(up), dy = (wantYaw - wUp) * Math.min(1, 10 * FIX) * g;
+    ch.angularVelocity.x += up.x * dy; ch.angularVelocity.y += up.y * dy; ch.angularVelocity.z += up.z * dy;
+  }
+  c.speed = vF; c.spin = (c.spin + vF * FIX / JEEP.wheelR) % (Math.PI * 2);
+  // 6) roll resistance: keeps it on its wheels in hard turns and landings
+  const w = ch.angularVelocity, ax = up.cross(new CANNON.Vec3(0, 1, 0)), k = up.y > 0.2 ? 16 : 5;
   w.x += ax.x * k * FIX; w.y += ax.y * k * FIX; w.z += ax.z * k * FIX;
-  const wu = w.dot(up); w.x -= (w.x - up.x * wu) * 3 * FIX; w.y -= (w.y - up.y * wu) * 3 * FIX; w.z -= (w.z - up.z * wu) * 3 * FIX;
-  // still ended up on its side or roof? flip it back after a moment
-  // suspension collapsed (chassis sitting on the ground)? lift it back onto its wheels
-  if (up.y > 0.8 && ch.position.y < 0.45 && Math.abs(ch.velocity.y) < 0.5) { c.lowT = (c.lowT || 0) + FIX; if (c.lowT > 0.4) { ch.position.y = 0.95; ch.velocity.y = 0; c.lowT = 0; } } else c.lowT = 0;
+  const wu = w.dot(up); w.x -= (w.x - up.x * wu) * 4 * FIX; w.y -= (w.y - up.y * wu) * 4 * FIX; w.z -= (w.z - up.z * wu) * 4 * FIX;
   if (up.y < 0.3) { c.flipT = (c.flipT || 0) + FIX; if (c.flipT > 1.5) { uprightCar(o); c.flipT = 0; } } else c.flipT = 0;
 }
+const _wq = new Q(), _sq = new Q(), _xq = new Q(), _wl = new V3();
+function placeWheels(o) {   // wheel meshes follow the suspension, steer and spin
+  const c = o.car, m = o.mesh;
+  for (let i = 0; i < 4; i++) {
+    const [lx, lz] = JEEP.wheels[i];
+    _wl.set(lx, JEEP.attachY - c.ws[i].d, lz).applyQuaternion(m.quaternion).add(m.position);
+    _sq.setFromAxisAngle(UP, i < 2 ? c.steer : 0); _xq.setFromAxisAngle(_xAxis, c.spin);
+    c.wheels[i].position.copy(_wl); c.wheels[i].quaternion.copy(m.quaternion).multiply(_sq).multiply(_xq);
+  }
+}
+const _xAxis = new V3(1, 0, 0);
 function uprightCar(o) {
   const ch = o.body; const f = ch.quaternion.vmult(new CANNON.Vec3(0, 0, 1)); const yaw = Math.atan2(f.x, f.z);
-  ch.quaternion.setFromEuler(0, yaw, 0); ch.position.y += 1.2; ch.velocity.set(0, 0, 0); ch.angularVelocity.set(0, 0, 0);
+  ch.quaternion.setFromEuler(0, yaw, 0); ch.position.y = Math.max(ch.position.y, 0) + 1.0; ch.velocity.set(0, 0, 0); ch.angularVelocity.set(0, 0, 0);
 }
 function enterOrExit(pid, head) {
   const cur = seatOf(pid);
@@ -919,10 +983,10 @@ function stockStore() {
   AISLES.forEach((sx, i) => {
     for (const side of [-0.25, 0.25]) for (const [li, y] of [[0, 0.65], [1, 1.15]]) {
       const k = kinds[i][li], hy = K[k].h ? K[k].h[1] : K[k].hh;
-      for (const z of [-36.5, -33.5]) put(k, sx + side, y + hy + 0.01, z);
+      put(k, sx + side, y + hy + 0.01, -35);
     }
   });
-  for (const y of [0.7, 1.2, 1.7]) for (const x of [19, 21.5, 24, 26.5]) put('soda', x, y + K.soda.hh + 0.01, -39.45);
+  for (const y of [0.7, 1.2]) for (const x of [20, 25]) put('soda', x, y + K.soda.hh + 0.01, -39.45);
   for (const x of [14.2, 14.8, 15.4]) put('burger', x, 1.0 + K.burger.hh + 0.01, -31.2);
 }
 function restockFood() {
@@ -975,7 +1039,7 @@ function spawnKind(kind, pos, yaw, owner) {
   } else if (K[kind].s === 'wpn') {
     made.push(addObj(kind, pos, qY(yaw).multiply(new Q().setFromAxisAngle(new V3(0, 0, 1), Math.PI / 2)), owner));
   } else if (K[kind].s === 'npc') {
-    if (objs.filter(o => o.npc).length >= 16) { tellBanner(owner, 'NPC limit reached (16)'); return; }
+    if (objs.filter(o => o.npc).length >= 12) { tellBanner(owner, 'NPC limit reached (12)'); return; }
     const fp = freePoint(pos.x, pos.z) || pos; made.push(addObj(kind, new V3(fp.x, 0.9, fp.z), qY(yaw), owner));
   } else made.push(addObj(kind, pos, qY(yaw), owner));
   spawnStacks[owner].push(made); spawnOrder.push(made);
@@ -997,7 +1061,7 @@ function tellBanner(pid, text) { if (pid === myId()) setBanner(text, 2); else se
 
 // ================= physics step (host) =================
 function preStep() {
-  pathBudget = 2;
+  pathBudget = 1;
   for (const pid of ['h', 'g']) for (const s of ['l', 'r']) {
     const gr = grabs[pid][s]; if (!gr) continue;
     const hp = handPose(pid, s); if (!hp || !idMap.has(gr.o.id)) { grabs[pid][s] = null; continue; }
@@ -1035,11 +1099,7 @@ function syncFromBodies() {
     }
     o.mesh.position.copy(o.body.position); o.mesh.quaternion.copy(o.body.quaternion);
     if (o.body.position.y < -30) { if (o.owner === 'w') { o.body.position.set(0, 3, -4); o.body.velocity.set(0, 0, 0); } else removeObj(o); continue; }
-    if (o.car) for (let i = 0; i < 4; i++) {
-      o.car.vehicle.updateWheelTransform(i); const t = o.car.vehicle.wheelInfos[i].worldTransform;
-      o.car.wheels[i].position.copy(t.position); o.car.wheels[i].quaternion.copy(t.quaternion);
-      if (o.car.wheels[i].position.y < 0.4 && o.body.position.y < 3) o.car.wheels[i].position.y = 0.4;   // a tyre can never be below the road
-    }
+    if (o.car) placeWheels(o);
   }
 }
 
@@ -1081,12 +1141,12 @@ const JOINTS = [[0, 1, [0, -0.02, 0], 0.35, 0.3], [1, 2, [0, 0.46, 0], 0.6, 0.6]
   [3, 5, [-0.28, 0.08, 0], 0.9, 0.2], [4, 6, [0.28, 0.08, 0], 0.9, 0.2], [0, 7, [-0.11, -0.2, 0], 1.0, 0.3], [0, 8, [0.11, -0.2, 0], 1.0, 0.3],
   [7, 9, [-0.11, -0.58, 0], 0.9, 0.1], [8, 10, [0.11, -0.58, 0], 0.9, 0.1]];
 const ragGeo = RAG.map(p => { if (p.r) return new THREE.SphereGeometry(p.r, 16, 12); const r = Math.min(p.h[0], p.h[2]); return new THREE.CapsuleGeometry(r, Math.max(0.01, p.h[1] * 2 - 2 * r), 6, 12).scale(p.h[0] / r, 1, p.h[2] / r); });
-const MAX_RAGS = 6;
+const MAX_RAGS = 4;
 function ragMeshes(o) {
   const u = o.mesh.userData, mats = u.mats, kind = u.kind;
   const add = (parent, geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; parent.add(m); return m; };
   return RAG.map((p, i) => {
-    const m = new THREE.Mesh(ragGeo[i], mats[p.mat === 'hand' ? 'shirt' : p.mat]); m.castShadow = true; scene.add(m);
+    const m = new THREE.Mesh(ragGeo[i], mats[p.mat === 'hand' ? 'shirt' : p.mat]); const grp = new THREE.Group(); grp.add(m);
     if (i === 2) {   // head details
       if (kind === 'neighbor') {
         add(m, new THREE.SphereGeometry(0.135, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.1), mats.hair, 0, 0.025, -0.012);
@@ -1104,7 +1164,7 @@ function ragMeshes(o) {
     if ((i === 3 || i === 4) && kind !== 'neighbor') add(m, sphere1, mats.trim, 0, 0.14, 0, 0.075, 0.07, 0.075);   // shoulder pads
     if (i === 5 || i === 6) add(m, sphere1, mats.hand, 0, -0.15, 0, 0.055, 0.055, 0.055);                           // hands
     if (i === 9 || i === 10) add(m, sphere1, kind === 'neighbor' ? M.dark : (mats.joint || M.dark), 0, -0.15, 0.03, 0.07, 0.05, 0.11);   // shoes
-    return m;
+    bakeGroup(grp); scene.add(grp); return grp;
   });
 }
 function makeRagdoll(o) {
@@ -1120,7 +1180,7 @@ function makeRagdoll(o) {
     const wp = q.vmult(new CANNON.Vec3(p.c[0], p.c[1], p.c[2])).vadd(base);
     body.position.copy(wp); body.quaternion.copy(q);
     body.velocity.copy(b.velocity.vadd(b.angularVelocity.cross(wp.vsub(base)))); body.angularVelocity.copy(b.angularVelocity);
-    body.collisionFilterGroup = 4; body.collisionFilterMask = 1;
+    body.collisionFilterGroup = 4; body.collisionFilterMask = 3;   // limbs hit the world and jeeps, not each other
     body.linearDamping = 0.05; body.angularDamping = 0.4; body.oid = o.id;
     world.addBody(body); meshes[i].position.copy(wp); meshes[i].quaternion.copy(q);
     return { body, mesh: meshes[i] };
@@ -1140,7 +1200,7 @@ function destroyRag(o) {
   if (!o.rag) return;
   for (const pid of ['h', 'g']) for (const s of ['l', 'r']) if (grabs[pid][s]?.o === o) grabs[pid][s] = null;
   for (const c of o.rag.constraints) world.removeConstraint(c);
-  for (const p of o.rag.parts) { world.removeBody(p.body); scene.remove(p.mesh); }
+  for (const p of o.rag.parts) { world.removeBody(p.body); scene.remove(p.mesh); disposeBaked(p.mesh); }
   o.rag = null;
 }
 const GETUP = 1.4;
@@ -1215,7 +1275,7 @@ function neighborStep(o) {
 // automatic spawning: neighbors keep the streets alive, bots (if switched on) keep coming at you
 let autoBots = false, autoNb = true, autoT = 2, autoBotT = 0;
 function autoSpawn(kind, minD) {
-  if (objs.filter(o => o.npc).length >= 18) return;
+  if (objs.filter(o => o.npc).length >= 12) return;
   for (let i = 0; i < 12; i++) {
     const l = NB_LINES[(Math.random() * NB_LINES.length) | 0], p = linePoint(l, l.lo + Math.random() * (l.hi - l.lo)); p.y = 0.88;
     const close = ['h', 'g'].some(pid => (pid === 'h' || (conn && conn.open)) && Math.hypot(headPos[pid].x - p.x, headPos[pid].z - p.z) < minD);
@@ -1226,9 +1286,9 @@ function autoSpawn(kind, minD) {
 function hostAutoSpawn(dt) {
   autoT -= dt; if (autoT > 0) return; autoT = 3;
   const count = k => objs.filter(o => o.kind === k && o.owner === 'auto' && o.npc.hp > 0).length;
-  if (autoNb && count('neighbor') < 6) autoSpawn('neighbor', 14);
+  if (autoNb && count('neighbor') < 4) autoSpawn('neighbor', 14);
   autoBotT -= 3;
-  if (autoBots && count('bot') < 5 && autoBotT <= 0) { autoSpawn('bot', 18); autoBotT = 9; }
+  if (autoBots && count('bot') < 4 && autoBotT <= 0) { autoSpawn('bot', 18); autoBotT = 9; }
 }
 function toggleAuto(which) {
   if (which === 'bots') autoBots = !autoBots; else autoNb = !autoNb;
@@ -1515,7 +1575,7 @@ function setTool(t) { if (t !== 'hands') lastTool = t; tool = t; }
 const itemLab = k => MLAB[k] || K[k].lab;
 function drawWrist(inCar) {
   const st = VERSION + ' · ' + (role === 'solo' ? 'Solo' : role === 'host' ? (conn && conn.open ? 'Partner connected' : 'Room ' + roomCode + ' · waiting') : 'Connected to host');
-  const line1 = inCar ? `Jeep · ${Math.round(mySpeed * 3.6)} km/h` : tool === 'hands' ? 'Hands' : tool === 'spawn' ? 'Spawn: ' + itemLab(MENU[sel]) : 'Tool: ' + TLAB[tool];
+  const line1 = inCar ? `Jeep · ${Math.round(Math.abs(mySpeed) * 3.6)} km/h` : tool === 'hands' ? 'Hands' : tool === 'spawn' ? 'Spawn: ' + itemLab(MENU[sel]) : 'Tool: ' + TLAB[tool];
   const me = myId(), them = me === 'h' ? 'g' : 'h', hpLine = `HP ${Math.round(php[me].hp)} · KOs: you ${kos[me]}` + (role === 'solo' ? '' : `, partner ${kos[them]}`);
   const key = [line1, moon, st, !!inCar, beaming, hpLine].join('|'); if (key === wristKey) return; wristKey = key;
   const { ctx, c, tex } = wrist.userData; ctx.clearRect(0, 0, c.width, c.height);
