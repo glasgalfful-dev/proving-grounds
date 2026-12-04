@@ -27,7 +27,7 @@
 </head>
 <body>
 <div id="menu" class="ov"><div class="card">
-  <h1>Proving Grounds</h1><div style="color:#9aa4af;font-size:14px;margin-top:-2px">v16</div>
+  <h1>Proving Grounds</h1><div style="color:#9aa4af;font-size:14px;margin-top:-2px">v21</div>
   <p>A VR physics sandbox for two. Explore the neighborhood, drive jeeps, grab snacks at the gas station, and fight.</p>
   <button class="pri" id="bSolo">Play solo</button>
   <button class="sec" id="bHost">Host a private room</button>
@@ -42,7 +42,7 @@
   <button class="ghost" id="deskbtn">Test on this screen</button>
 </div></div>
 <div id="err" style="position:fixed;left:12px;bottom:12px;right:12px;display:none;z-index:20;background:#7a1f1f;color:#fff;padding:10px 14px;border-radius:10px;font:600 14px system-ui"></div>
-<div id="help">Screen test: WASD move (Shift sprint) · right-drag look · left-click pick up / use tool · M spawn menu · 1-5 tools (1 = hands) · wheel push/pull beam · Z undo · E jeep · G gravity</div>
+<div id="help">Screen test: P call police · H claim nearby house · R stow/draw weapon · WASD move (Shift sprint) · right-drag look · left-click pick up / use tool · M spawn menu · 1-5 tools (1 = hands) · wheel push/pull beam · Z undo · E jeep · G gravity</div>
 
 <script type="module">
 import * as THREE from 'three';
@@ -52,7 +52,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const V3 = THREE.Vector3, Q = THREE.Quaternion, UP = new V3(0, 1, 0);
 const $ = id => document.getElementById(id);
 const tv = new V3(), tv2 = new V3(), tv3 = new V3(), tq = new Q(), tq2 = new Q();
-const VERSION = 'v16';
+const VERSION = 'v22';
 const FIX = 1 / 72, PFX = 'proving-grounds-', MAXSPAWN = 90;
 
 // ================= renderer / scene =================
@@ -65,7 +65,7 @@ renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); re
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xbfd9ef);
-scene.fog = new THREE.Fog(0xd3e4f0, 80, 300);
+scene.fog = new THREE.Fog(0xd3e4f0, 100, 440);
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 600);
 const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
 camera.position.set(0, 1.6, 0); rig.position.set(-20, 0, 2);
@@ -118,8 +118,8 @@ const groundBody = new CANNON.Body({ mass: 0, material: defMat, shape: new CANNO
 groundBody.quaternion.setFromEuler(-Math.PI / 2, 0, 0); world.addBody(groundBody);
 
 // ================= neighborhood map (static, built on both headsets) =================
-const grassTex = ctex(256, 256, (x, w, h) => { x.fillStyle = '#6aaa4c'; x.fillRect(0, 0, w, h); speckle(x, w, h, 4000, 0.22, '40,80,20'); speckle(x, w, h, 3000, 0.2, '170,220,110'); }, 140, 140);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(500, 500).rotateX(-Math.PI / 2), std({ map: grassTex, roughness: 1 }));
+const grassTex = ctex(256, 256, (x, w, h) => { x.fillStyle = '#6aaa4c'; x.fillRect(0, 0, w, h); speckle(x, w, h, 4000, 0.22, '40,80,20'); speckle(x, w, h, 3000, 0.2, '170,220,110'); }, 250, 250);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), std({ map: grassTex, roughness: 1 }));
 ground.receiveShadow = true; scene.add(ground);
 const N = {
   road: std({ color: 0x50545b, roughness: 0.95 }), walk: std({ color: 0xd5d1c8, roughness: 0.9 }), drive: std({ color: 0xa9a69e, roughness: 0.9 }),
@@ -204,7 +204,7 @@ for (let i = 0; i < 12; i++) {
 const hillMat = std({ color: 0x7f9a86, flatShading: true });
 // distant hills
 for (let i = 0; i < 12; i++) {
-  const a = i / 12 * Math.PI * 2 + Math.random() * 0.3, r = 230 + Math.random() * 40, hgt = 20 + Math.random() * 30;
+  const a = i / 12 * Math.PI * 2 + Math.random() * 0.3, r = 380 + Math.random() * 40, hgt = 30 + Math.random() * 40;
   deco(new THREE.ConeGeometry(45 + Math.random() * 30, hgt, 7), hillMat, new V3(Math.cos(a) * r, hgt / 2 - 1, Math.sin(a) * r));
 }
 
@@ -219,7 +219,7 @@ for (const xc of SX) for (const z of [-24, 24]) for (const s of [-1, 1]) tree(xc
 
 // ---------- houses: walk in through the front door ----------
 const roofGeo = new THREE.ConeGeometry(1, 1, 4, 1).rotateY(Math.PI / 4);
-const POI = [];
+const POI = [], HOUSES = [];
 function house(cx, cz, face, si, ri, streetZ = 0) {
   beginStatic(cx, cz);
   const W = 10, D = 8, H = 3, t = 0.2, wall = SIDING[si % SIDING.length];
@@ -261,7 +261,10 @@ function house(cx, cz, face, si, ri, streetZ = 0) {
   for (const sx of [-1, 1]) B(sx * 6 - 0.3, sx * 6 + 0.3, 0, 0.9, -D / 2 - 3, D / 2 + yard - 0.5, N.hedge);
   B(-4.2, -4.1, 0, 1.0, D / 2 + yard - 0.6, D / 2 + yard - 0.5, N.mail); B(-4.35, -3.95, 1.0, 1.25, D / 2 + yard - 0.75, D / 2 + yard - 0.35, N.mail, { noPhys: true });
   tree(cx - 3, cz - face * (D / 2 + 2));
-  POI.push({ x: cx - 1.5, z: cz + face * 2 }, { x: cx + 1, z: cz - face * 2 });
+  const hid = HOUSES.length, signZ = cz + face * (D / 2 + yard - 1.2), signX = cx - 2.4;
+  box(signX - 0.04, signX + 0.04, 0, 1.05, signZ - 0.04, signZ + 0.04, M.metal, { noPhys: true });
+  HOUSES.push({ id: hid, cx, cz, face, frontZ: cz + face * (D / 2 - 0.1), sign: new V3(signX, 1.25, signZ), living: { x: cx - 1.5, z: cz + face * 2 }, x0: cx - W / 2, x1: cx + W / 2, z0: cz - D / 2, z1: cz + D / 2 });
+  POI.push({ x: cx - 1.5, z: cz + face * 2, h: hid }, { x: cx + 1, z: cz - face * 2, h: hid });
   endStatic();
 }
 [-56, -26, -14, 14, 26, 56].forEach((x, i) => house(x, 18, -1, i, i));
@@ -320,6 +323,139 @@ endStatic();
 signMesh(3.6, 1.8, (x, w, h) => { x.fillStyle = '#c8261e'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = '900 96px system-ui,sans-serif'; x.fillText('FUEL STOP', w / 2, h * 0.5); x.font = '600 40px system-ui,sans-serif'; x.fillText('Food · Drinks · Snacks', w / 2, h * 0.8); }, new V3(31.1, 6.1, -9));
 signMesh(5.5, 0.6, (x, w, h) => { x.fillStyle = '#c8261e'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '800 40px system-ui,sans-serif'; x.fillText('MINI MART', w / 2, h / 2); }, new V3(20, 3.58, -27.42));
 
+// ---------- highway: a four-lane loop all the way around town (no dead ends) ----------
+// centreline is a rounded rectangle: south side z=-90, north side z=120, west/east sides x=-138/138, corner radius 32
+const RX = 138, RZS = -90, RZN = 120, RC = 32, RW = 10, HMID = RZS, HZ0 = RZS - RW, HZ1 = RZS + RW;
+const SXL = RX - RC, ZLO = RZS + RC, ZHI = RZN - RC;   // straight runs: x in [-SXL,SXL]; z in [ZLO,ZHI]
+const barrierMat = std({ color: 0xc9c6bd }), railMat = std({ color: 0xb8c0c8 });
+function arcFlat(cx, cz, r0, r1, t0, t1, y, mat) {
+  const segs = Math.max(2, Math.ceil((t1 - t0) * r1 / 3));
+  deco(new THREE.RingGeometry(r0, r1, segs, 1, -t1, t1 - t0).rotateX(-Math.PI / 2), mat, new V3(cx, y, cz));
+}
+// a box laid along an arc, one short straight piece at a time
+function arcBoxes(cx, cz, r, t0, t1, hw, y0, y1, mat, o) {
+  const n = Math.max(2, Math.ceil((t1 - t0) * r / 3)), dt = (t1 - t0) / n, L = 2 * r * Math.sin(dt / 2) + 0.12;
+  for (let i = 0; i < n; i++) {
+    const t = t0 + (i + 0.5) * dt, rr = r * Math.cos(dt / 2);
+    addStatic([L / 2, (y1 - y0) / 2, hw], new V3(cx + rr * Math.cos(t), (y0 + y1) / 2, cz + rr * Math.sin(t)), qY(-t - Math.PI / 2), mat, o);
+  }
+}
+// cut [lo,hi] into runs that skip the gaps
+const runsOf = (lo, hi, gaps) => { const out = []; let a = lo; for (const [g0, g1] of [...gaps].sort((p, q) => p[0] - q[0])) { if (g1 < a || g0 > hi) continue; if (g0 > a) out.push([a, g0]); a = Math.max(a, g1); } if (a < hi) out.push([a, hi]); return out; };
+// on-ramps: the three cross streets on the south side, main street + north street on the west/east sides
+const RAMP_S = SX.map(c => [c - 7, c + 7]);
+const RAMP_WE = [[-7, 7], [53, 67]];
+// shop parking lots open straight onto the north side
+const LOTS_N = [[-98, -50], [8, 80]];
+// one straight side. axis 'x' = runs along x at fixed z; 'z' = runs along z at fixed x. inward = +1/-1 towards town
+function hwSide(axis, c, lo, hi, inward, innerGaps, medGaps) {
+  const F = (u0, u1, v0, v1, y, mat) => axis === 'x' ? flat(u0, u1, c + v0, c + v1, y, mat) : flat(c + v0, c + v1, u0, u1, y, mat);
+  const B = (u0, u1, v0, v1, y0, y1, mat, o) => axis === 'x' ? box(u0, u1, y0, y1, c + v0, c + v1, mat, o) : box(c + v0, c + v1, y0, y1, u0, u1, mat, o);
+  F(lo, hi, -RW, RW, 0.012, N.road);
+  for (let u = lo; u < hi - 1; u += 9) for (const v of [-5, 5]) F(u, Math.min(u + 4.5, hi), v - 0.08, v + 0.08, 0.03, N.white);
+  for (const v of [-1.08, 1.08]) F(lo, hi, v - 0.075, v + 0.075, 0.031, N.yellow);
+  for (const v of [-9.28, 9.28]) F(lo, hi, v - 0.075, v + 0.075, 0.031, N.white);
+  for (const [a, b] of runsOf(lo, hi, medGaps)) { B(a, b, -0.4, 0.4, 0, 0.5, barrierMat); B(a, b, -0.18, 0.18, 0.5, 0.85, barrierMat); }
+  const rail = (a, b, v) => {
+    B(a, b, v - 0.08, v + 0.08, 0, 0.75, null, { noDraw: true }); B(a, b, v - 0.05, v + 0.05, 0.52, 0.72, railMat, { noPhys: true });
+    for (let u = a; u <= b; u += 4) B(u - 0.06, u + 0.06, v - 0.06, v + 0.06, 0, 0.6, M.metal, { noPhys: true });
+  };
+  rail(lo, hi, -inward * (RW + 0.4));
+  for (const [a, b] of runsOf(lo, hi, innerGaps)) rail(a, b, inward * (RW + 0.4));
+  for (let u = lo + 20; u < hi - 5; u += 40) {   // tall lights on the median
+    if (medGaps.some(([g0, g1]) => u > g0 - 2 && u < g1 + 2)) continue;
+    B(u - 0.12, u + 0.12, -0.12, 0.12, 0.85, 9, M.metal, { noPhys: true });
+    for (const sv of [-1, 1]) { B(u - 0.06, u + 0.06, Math.min(0, sv * 2.5), Math.max(0, sv * 2.5), 8.9, 9.0, M.metal, { noPhys: true }); B(u - 0.3, u + 0.3, sv * 2.5 - 0.4, sv * 2.5 + 0.4, 8.75, 8.9, M.lamp, { noPhys: true }); }
+  }
+}
+hwSide('x', RZS, -SXL, SXL, 1, RAMP_S, RAMP_S);                                   // south
+hwSide('x', RZN, -SXL, SXL, -1, LOTS_N, [[-70, -62], [48, 56]]);                 // north (shop lots)
+hwSide('z', -RX, ZLO, ZHI, 1, RAMP_WE, RAMP_WE);                                  // west
+hwSide('z', RX, ZLO, ZHI, -1, RAMP_WE, RAMP_WE);                                  // east
+// the four rounded corners
+for (const [cx, cz, t0] of [[SXL, ZLO, -Math.PI / 2], [-SXL, ZLO, Math.PI], [SXL, ZHI, 0], [-SXL, ZHI, Math.PI / 2]]) {
+  const t1 = t0 + Math.PI / 2;
+  beginStatic(cx, cz);
+  arcFlat(cx, cz, RC - RW, RC + RW, t0, t1, 0.012, N.road);
+  for (const r of [RC - 1.08, RC + 1.08]) arcFlat(cx, cz, r - 0.075, r + 0.075, t0, t1, 0.031, N.yellow);
+  for (const r of [RC - 9.28, RC + 9.28]) arcFlat(cx, cz, r - 0.075, r + 0.075, t0, t1, 0.031, N.white);
+  for (const r of [RC - 5, RC + 5]) { const dt = 4.5 / r, step = 9 / r; for (let t = t0; t < t1 - dt * 0.5; t += step) arcFlat(cx, cz, r - 0.08, r + 0.08, t, Math.min(t + dt, t1), 0.03, N.white); }
+  arcBoxes(cx, cz, RC, t0, t1, 0.4, 0, 0.5, barrierMat); arcBoxes(cx, cz, RC, t0, t1, 0.18, 0.5, 0.85, barrierMat);
+  for (const r of [RC - RW - 0.4, RC + RW + 0.4]) { arcBoxes(cx, cz, r, t0, t1, 0.08, 0, 0.75, null, { noDraw: true }); arcBoxes(cx, cz, r, t0, t1, 0.05, 0.52, 0.72, railMat, { noPhys: true }); }
+  endStatic();
+}
+// connector roads from town onto the loop
+for (const xc of SX) flat(xc - 6, xc + 6, HZ1, -66, 0.013, N.road);
+for (const zc of [0, 60]) for (const sd of [-1, 1]) { const a = sd * 100, b = sd * (RX - RW); flat(Math.min(a, b), Math.max(a, b), zc - 6, zc + 6, 0.013, N.road); }
+const hwSign = (pos, yaw) => {
+  signMesh(4, 1.4, (x, w, h) => { x.fillStyle = '#1f6b3a'; x.fillRect(0, 0, w, h); x.strokeStyle = '#fff'; x.lineWidth = 8; x.strokeRect(10, 10, w - 20, h - 20); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '800 70px system-ui,sans-serif'; x.fillText('LOOP 40', w / 2, h * 0.42); x.font = '600 36px system-ui,sans-serif'; x.fillText('Around town  ·  Shops north', w / 2, h * 0.76); }, pos, yaw);
+};
+for (const xc of SX) { hwSign(new V3(xc + 8.5, 4.2, -70), 0); box(xc + 8.4, xc + 8.6, 0, 3.5, -70.1, -69.9, M.metal); }
+for (const zc of [0, 60]) for (const sd of [-1, 1]) { const x = sd * 106, z = zc - 8.5; hwSign(new V3(x, 4.2, z), sd > 0 ? -Math.PI / 2 : Math.PI / 2); box(x - 0.1, x + 0.1, 0, 3.5, z - 0.1, z + 0.1, M.metal); }
+
+// ---------- shops along the north side of the loop: storefronts face the highway, parking right off the road ----------
+const SHOP_SLOTS = [];
+function shop(cx, name, sub, wallC, accentC, fill) {
+  const W = 16, D = 12, H = 4.2, z0 = 72, z1 = z0 + D, wall = std({ color: wallC, roughness: 0.85 }), acc = std({ color: accentC, roughness: 0.5 });
+  const x0 = cx - W / 2, x1 = cx + W / 2;
+  beginStatic(cx, (z0 + z1) / 2);
+  box(x0, x1, 0, H, z0, z0 + 0.25, wall); box(x0, x0 + 0.25, 0, H, z0, z1, wall); box(x1 - 0.25, x1, 0, H, z0, z1, wall);
+  // glass front with a wide doorway in the middle
+  box(x0 + 0.25, cx - 1.3, 0, 0.45, z1 - 0.15, z1, M.dark); box(cx + 1.3, x1 - 0.25, 0, 0.45, z1 - 0.15, z1, M.dark);
+  box(x0 + 0.25, cx - 1.3, 0.45, H, z1 - 0.12, z1 - 0.04, N.glass); box(cx + 1.3, x1 - 0.25, 0.45, H, z1 - 0.12, z1 - 0.04, N.glass); box(cx - 1.3, cx + 1.3, 2.6, H, z1 - 0.12, z1 - 0.04, N.glass);
+  for (const x of [cx - 1.3, cx + 1.3]) box(x - 0.06, x + 0.06, 0, 2.6, z1 - 0.14, z1, N.trim, { noPhys: true });
+  box(x0 - 0.2, x1 + 0.2, H, H + 0.3, z0 - 0.2, z1 + 0.2, wall);
+  box(x0 - 0.2, x1 + 0.2, H - 0.6, H + 0.5, z1 + 0.05, z1 + 0.25, acc, { noPhys: true });                 // sign band
+  box(x0 + 0.5, x1 - 0.5, 2.9, 3.0, z1 + 0.25, z1 + 1.6, acc, { noPhys: true });                           // awning
+  flat(x0 + 0.25, x1 - 0.25, z0 + 0.25, z1 - 0.15, 0.026, N.tile);
+  // counter across the back with a register
+  box(x0 + 1.5, x1 - 1.5, 0, 1.0, z0 + 2.2, z0 + 3.0, acc); box(x0 + 1.4, x1 - 1.4, 1.0, 1.06, z0 + 2.1, z0 + 3.1, N.trim, { noBlock: true });
+  box(cx - 0.3, cx + 0.3, 1.06, 1.36, z0 + 2.4, z0 + 2.8, M.dark, { noPhys: true });
+  POI.push({ x: cx - 3, z: z0 + 5 }, { x: cx + 3, z: z1 - 2.5 });
+  const slots = fill({ W, D, x0, x1, z0, z1, cx, wall, acc, counterY: 1.06, counterZ: z0 + 2.6 });
+  for (const sl of slots) SHOP_SLOTS.push(sl);
+  // parking lot in front + painted bays
+  flat(x0 - 4, x1 + 4, z1, RZN - RW, 0.014, N.concrete);
+  for (let x = x0; x <= x1 + 0.1; x += 3.2) flat(x - 0.06, x + 0.06, z1 + 3, z1 + 8, 0.02, N.white);
+  endStatic();
+  signMesh(W - 1, 1.0, (x, w, h) => { x.fillStyle = '#' + accentC.toString(16).padStart(6, '0'); x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '900 52px system-ui,sans-serif'; x.fillText(name, w / 2, h * 0.55); }, new V3(cx, H - 0.05, z1 + 0.27), 0);
+  // tall pole sign so you can spot it from the highway
+  const px = x1 + 2.5, pz = z1 + 14;
+  box(px - 0.15, px + 0.15, 0, 7, pz - 0.15, pz + 0.15, M.metal);
+  signMesh(3.4, 2.2, (x, w, h) => { x.fillStyle = '#' + accentC.toString(16).padStart(6, '0'); x.fillRect(0, 0, w, h); x.strokeStyle = '#fff'; x.lineWidth = 10; x.strokeRect(12, 12, w - 24, h - 24); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '900 74px system-ui,sans-serif'; x.fillText(name, w / 2, h * 0.42, w - 50); x.font = '600 38px system-ui,sans-serif'; x.fillText(sub, w / 2, h * 0.72, w - 50); }, new V3(px, 8, pz), 0);
+}
+const onCounter = (k, list) => list.map(([kind, x]) => ({ kind, x: k.cx + x, y: k.counterY, z: k.counterZ }));
+const diner = k => {   // two tables with stools
+  for (const tx of [k.cx - 4, k.cx + 4]) {
+    box(tx - 0.08, tx + 0.08, 0, 0.75, k.z1 - 4.08, k.z1 - 3.92, M.metal, { noPhys: true }); box(tx - 0.7, tx + 0.7, 0.72, 0.78, k.z1 - 4.6, k.z1 - 3.4, N.trim);
+    for (const sx of [-1, 1]) box(tx + sx * 1.1 - 0.22, tx + sx * 1.1 + 0.22, 0, 0.48, k.z1 - 4.22, k.z1 - 3.78, k.acc, { noBlock: true });
+  }
+};
+shop(-86, 'BURGER BARN', 'Burgers · Shakes', 0xb5523b, 0xd9822b, k => { diner(k); return onCounter(k, [['burger', -4], ['burger', -3.2], ['burger', -2.4], ['burger', 2.4], ['soda', 3.4], ['soda', 4], ['soda', 4.6]]); });
+shop(-62, 'PIZZA PALACE', 'Hot slices', 0xf3e7d2, 0x2f8f4a, k => { diner(k); return onCounter(k, [['pizza', -4], ['pizza', -3], ['pizza', -2], ['pizza', 2.2], ['soda', 3.4], ['soda', 4.2]]); });
+shop(20, 'HARDWARE', 'Tools · Sports', 0x3d4a5c, 0xe07a1f, k => {
+  // two low display tables in the middle with tools laid on them
+  const out = [];
+  for (const [tx, items] of [[k.cx - 3.5, ['hammer', 'crowbar', 'axe']], [k.cx + 3.5, ['bat', 'golf', 'shield']]]) {
+    box(tx - 1.6, tx + 1.6, 0, 0.7, k.z1 - 6, k.z1 - 4, N.wood, { noBlock: false });
+    items.forEach((kind, i) => out.push({ kind, x: tx - 1.0 + i * 1.0, y: 0.7, z: k.z1 - 5, flat: true }));
+  }
+  return out;
+});
+shop(44, 'DONUT HOLE', 'Donuts · Coffee', 0xf6c6d8, 0x8a4a2a, k => { diner(k); return onCounter(k, [['donut', -4.4], ['donut', -3.6], ['donut', -2.8], ['donut', -2], ['coffee', 2.4], ['coffee', 3.2], ['coffee', 4]]); });
+shop(68, 'QUICK MART', 'Snacks · Drinks', 0xa9cfe8, 0x2f6fd0, k => {
+  const out = onCounter(k, [['candy', -4], ['candy', -3.4], ['chips', 3], ['chips', 3.8]]);
+  for (const sx of [k.cx - 3, k.cx + 3]) {   // a snack shelf on each side
+    box(sx - 0.45, sx + 0.45, 0, 0.15, k.z1 - 7, k.z1 - 4, N.shelf, { noBlock: true }); box(sx - 0.03, sx + 0.03, 0.15, 1.5, k.z1 - 7, k.z1 - 4, N.shelf, { noBlock: true });
+    box(sx - 0.45, sx + 0.45, 0.97, 1.0, k.z1 - 7, k.z1 - 4, N.shelf, { noBlock: true });
+    walls2D.push({ x0: sx - 0.45, x1: sx + 0.45, z0: k.z1 - 7, z1: k.z1 - 4 });
+    for (const [kind, side] of [['soda', -0.25], ['chips', 0.25]]) out.push({ kind, x: sx + side, y: 1.0, z: k.z1 - 5.5 });
+  }
+  return out;
+});
+// driveways from the north street up to the shop lots (between the buildings)
+for (const [a, b] of [[-78, -70], [28, 36], [52, 60]]) flat(a, b, 66, 84, 0.015, N.concrete);
+
 // merge it all
 for (const [mat, geos] of bins) {
   const g = mergeGeometries(geos, false); if (!g) continue;
@@ -329,7 +465,7 @@ for (const [mat, geos] of bins) {
 bins.clear();
 
 // ---------- NPC navigation: a 0.5 m walking grid of the whole map + A* path planning ----------
-const NW = 400, NH = 400, NCS = 0.5, NX0 = -100, NZ0 = -100, NCELLS = NW * NH;
+const NW = 600, NH = 480, NCS = 0.5, NX0 = -150, NZ0 = -105, NCELLS = NW * NH;
 const navGrid = new Uint8Array(NCELLS), gS = new Float32Array(NCELLS), came = new Int32Array(NCELLS), seenS = new Uint32Array(NCELLS), doneS = new Uint32Array(NCELLS);
 let searchId = 0, pathBudget = 2;
 const cellOf = (x, z) => { const i = Math.floor((x - NX0) / NCS), j = Math.floor((z - NZ0) / NCS); return (i < 0 || j < 0 || i >= NW || j >= NH) ? -1 : j * NW + i; };
@@ -371,7 +507,7 @@ function findPath(sx, sz, tx, tz) {
   const H = c => { const dx = Math.abs(c % NW - ti), dz = Math.abs(((c / NW) | 0) - tj); return dx + dz - 0.5858 * Math.min(dx, dz); };
   seenS[s] = id; gS[s] = 0; came[s] = -1; hpush(H(s), s);
   let it = 0, found = false;
-  while (hF.length && it++ < 15000) {
+  while (hF.length && it++ < 30000) {
     const c = hpop(); if (doneS[c] === id) continue; doneS[c] = id;
     if (c === t) { found = true; break; }
     const ci = c % NW, cj = (c / NW) | 0;
@@ -380,7 +516,7 @@ function findPath(sx, sz, tx, tz) {
       const nc = nj * NW + ni; if (navGrid[nc] || doneS[nc] === id) continue;
       if (di && dj && (navGrid[cj * NW + ni] || navGrid[nj * NW + ci])) continue;   // never cut corners
       const g = gS[c] + cost;
-      if (seenS[nc] !== id || g < gS[nc]) { seenS[nc] = id; gS[nc] = g; came[nc] = c; hpush(g + H(nc), nc); }
+      if (seenS[nc] !== id || g < gS[nc]) { seenS[nc] = id; gS[nc] = g; came[nc] = c; hpush(g + 1.25 * H(nc), nc); }
     }
   }
   if (!found) return null;
@@ -416,6 +552,67 @@ function navSteer(n, pos, goal, speed) {
   return [dx / d * speed, dz / d * speed];
 }
 
+// ---------- home claiming ----------
+const homes = HOUSES.map(() => ({ owner: null, locked: false }));
+const homeSigns = HOUSES.map(h => {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.45), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+  m.position.copy(h.sign); m.rotation.y = h.face > 0 ? 0 : Math.PI; scene.add(m); return { m, c, tex, key: '' };
+});
+const doors = HOUSES.map(h => {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.3, 0.08), std({ color: 0x888888 })); mesh.position.set(h.cx, 1.15, h.frontZ); mesh.visible = false; scene.add(mesh);
+  const body = new CANNON.Body({ mass: 0, material: defMat, shape: new CANNON.Box(new CANNON.Vec3(0.75, 1.15, 0.15)) }); body.position.set(h.cx, 1.15, h.frontZ);
+  const box2 = { x0: h.cx - 0.75, x1: h.cx + 0.75, z0: h.frontZ - 0.15, z1: h.frontZ + 0.15 };
+  return { mesh, body, box: box2, inWorld: false, cells: null };
+});
+function doorCells(d) {   // NPC walking-grid cells covered by a locked door (remember what they were)
+  if (d.cells) return d.cells; const pad = 0.3, out = [];
+  const i0 = Math.max(0, Math.ceil((d.box.x0 - pad - NX0) / NCS - 0.5)), i1 = Math.min(NW - 1, Math.floor((d.box.x1 + pad - NX0) / NCS - 0.5));
+  const j0 = Math.max(0, Math.ceil((d.box.z0 - pad - NZ0) / NCS - 0.5)), j1 = Math.min(NH - 1, Math.floor((d.box.z1 + pad - NZ0) / NCS - 0.5));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = j * NW + i; out.push([c, navGrid[c]]); }
+  return d.cells = out;
+}
+function applyDoor(i) {
+  const h = homes[i], d = doors[i];
+  d.mesh.visible = h.locked; if (h.owner) d.mesh.material.color.setHex(TEAM[h.owner]);
+  if (!isHost()) return;
+  if (h.locked && !d.inWorld) { world.addBody(d.body); d.inWorld = true; }
+  if (!h.locked && d.inWorld) { world.removeBody(d.body); d.inWorld = false; }
+  for (const [c, orig] of doorCells(d)) navGrid[c] = h.locked ? 1 : orig;
+}
+const myHome = () => homes.findIndex(h => h.owner === myId());
+function drawHomeSign(i) {
+  const s = homeSigns[i], h = homes[i], key = [h.owner, h.locked, myId()].join('|'); if (s.key === key) return; s.key = key;
+  const x = s.c.getContext('2d'), w = 512, hh = 256; x.textAlign = 'center'; x.textBaseline = 'middle';
+  if (!h.owner) {
+    x.fillStyle = '#f7f3ea'; x.fillRect(0, 0, w, hh); x.fillStyle = '#c8261e'; x.fillRect(0, 0, w, 96);
+    x.fillStyle = '#fff'; x.font = '900 66px system-ui,sans-serif'; x.fillText('FOR SALE', w / 2, 50);
+    x.fillStyle = '#26324d'; x.font = '700 40px system-ui,sans-serif'; x.fillText('Grab this sign', w / 2, 148); x.fillText('to claim it', w / 2, 204);
+  } else {
+    x.fillStyle = '#' + TEAM[h.owner].toString(16).padStart(6, '0'); x.fillRect(0, 0, w, hh); x.strokeStyle = '#fff'; x.lineWidth = 10; x.strokeRect(12, 12, w - 24, hh - 24);
+    x.fillStyle = '#fff'; x.font = '900 60px system-ui,sans-serif'; x.fillText(h.owner === myId() ? 'YOUR HOME' : (h.owner === 'h' ? "BLUE'S HOME" : "GREEN'S HOME"), w / 2, 100);
+    x.font = '700 40px system-ui,sans-serif'; x.fillText(h.locked ? 'Door locked' : 'Door open', w / 2, 180);
+  }
+  s.tex.needsUpdate = true;
+}
+function nearSign(p, r) { let best = -1, bd = r; HOUSES.forEach((h, i) => { const d = p.distanceTo(h.sign); if (d < bd) { bd = d; best = i; } }); return best; }
+function homeAction(pid, a, i) {   // host decides
+  const h = homes[i]; if (!h) return;
+  if (a === 'claim') {
+    if (h.owner === pid) return homeAction(pid, 'unclaim', i);
+    if (h.owner) { tellBanner(pid, 'Someone already lives here'); return; }
+    homes.forEach((o, j) => { if (o.owner === pid) { o.owner = null; o.locked = false; applyDoor(j); } });
+    h.owner = pid; h.locked = false; applyDoor(i); emitEv({ e: 'home', who: pid, k: 'claim' });
+  } else if (a === 'unclaim') { if (h.owner !== pid) return; h.owner = null; h.locked = false; applyDoor(i); emitEv({ e: 'home', who: pid, k: 'unclaim' }); }
+  else if (a === 'lock') { if (h.owner !== pid) return; h.locked = !h.locked; applyDoor(i); emitEv({ e: 'home', who: pid, k: h.locked ? 'locked' : 'unlocked' }); }
+}
+function doHome(a, i) { if (i < 0) return; if (isHost()) homeAction('h', a, i); else send({ t: 'home', a, h: i }); }
+function goHome() {
+  const i = myHome(); if (i < 0 || myRide()) return; const L = HOUSES[i].living;
+  tv3.copy(camera.position).applyAxisAngle(UP, rig.rotation.y); rig.position.set(L.x - tv3.x, 0, L.z - tv3.z); pv.set(0, 0, 0); closeMenu(); setBanner('Home sweet home', 1.5);
+}
+const insideHouse = (i, p) => { const h = HOUSES[i]; return p.x > h.x0 && p.x < h.x1 && p.z > h.z0 && p.z < h.z1; };
+
 // keep players out of walls (simple circle-vs-box push in the ground plane)
 const pv = new V3(), DOWN = new V3(0, -1, 0), groundRay = new THREE.Raycaster(), _gp = new V3(), _cf = new V3();
 const yank = { on: false, p: new V3(), t: 0 };
@@ -442,7 +639,8 @@ function fallHurt(a) { if (isHost()) hurtPlayer('h', a, _gp.set(0, 0, 0), null);
 function collideWalls() {
   for (let it = 0; it < 2; it++) {
     camera.getWorldPosition(tv); const r = 0.28;
-    for (const w of walls2D) {
+    const lockedDoors = []; homes.forEach((h, i) => { if (h.locked && h.owner !== myId()) lockedDoors.push(doors[i].box); });
+    for (const w of lockedDoors.length ? walls2D.concat(lockedDoors) : walls2D) {
       if (tv.x < w.x0 - r || tv.x > w.x1 + r || tv.z < w.z0 - r || tv.z > w.z1 + r) continue;
       const cx = Math.max(w.x0, Math.min(tv.x, w.x1)), cz = Math.max(w.z0, Math.min(tv.z, w.z1));
       let dx = tv.x - cx, dz = tv.z - cz; const d = Math.hypot(dx, dz);
@@ -483,6 +681,7 @@ const K = {
   bat:      { lab: 'Bat', s: 'wpn', h: [0.05, 0.44, 0.05], m: 1.2, hy: -0.33, ty: 0.42, wr: 0.05, dmg: 1.0 },
   sword:    { lab: 'Sword', s: 'wpn', h: [0.11, 0.5, 0.03], m: 1.5, hy: -0.38, ty: 0.5, wr: 0.04, dmg: 1.3 },
   hammer:   { lab: 'Sledgehammer', s: 'wpn', h: [0.15, 0.52, 0.07], m: 5, hy: -0.38, ty: 0.45, wr: 0.12, dmg: 1.8 },
+  gun:      { lab: 'Gun', s: 'wpn', h: [0.04, 0.09, 0.14], m: 1.0, hy: 0, ty: 0, wr: 0, dmg: 0, gun: true },
   pan:      { lab: 'Frying pan', s: 'wpn', h: [0.15, 0.32, 0.05], m: 1.5, hy: -0.32, ty: 0.12, wr: 0.14, dmg: 1.1, clang: true },
   axe:      { lab: 'Axe', s: 'wpn', h: [0.18, 0.42, 0.05], m: 2.5, hy: -0.34, ty: 0.33, wr: 0.1, dmg: 1.6 },
   katana:   { lab: 'Katana', s: 'wpn', h: [0.05, 0.62, 0.03], m: 1.1, hy: -0.38, ty: 0.6, wr: 0.03, dmg: 1.4 },
@@ -493,24 +692,28 @@ const K = {
   bot:      { lab: 'Brawler bot', s: 'npc', h: [0.28, 0.86, 0.2], m: 70, npc: 'bot' },
   dummy:    { lab: 'Training dummy', s: 'npc', h: [0.28, 0.86, 0.2], m: 70, npc: 'dummy' },
   neighbor: { lab: 'Neighbor', s: 'npc', h: [0.28, 0.86, 0.2], m: 65, npc: 'neighbor' },
+  police:   { lab: 'Police officer', s: 'npc', h: [0.28, 0.86, 0.2], m: 80, npc: 'police' },
   soda:     { lab: 'Soda', s: 'cyl', r: 0.033, hh: 0.062, m: 0.35, food: 10 },
   chips:    { lab: 'Chips', s: 'box', h: [0.07, 0.1, 0.03], m: 0.15, food: 10 },
   burger:   { lab: 'Burger', s: 'cyl', r: 0.062, hh: 0.045, m: 0.25, food: 25 },
   donut:    { lab: 'Donut', s: 'cyl', r: 0.07, hh: 0.025, m: 0.1, food: 15 },
   candy:    { lab: 'Candy bar', s: 'box', h: [0.065, 0.015, 0.022], m: 0.06, food: 8 },
+  pizza:    { lab: 'Pizza slice', s: 'box', h: [0.085, 0.012, 0.075], m: 0.15, food: 20 },
+  coffee:   { lab: 'Coffee', s: 'cyl', r: 0.04, hh: 0.065, m: 0.3, food: 12 },
   car:      { m: 180 }
 };
 const KL = Object.keys(K);
 const CAT_ITEMS = {
   wpn: ['bat', 'sword', 'hammer', 'pan', 'axe', 'katana', 'spear', 'crowbar', 'golf', 'shield'],
   npc: ['bot', 'dummy', 'neighbor'],
-  food: ['burger', 'soda', 'chips', 'donut', 'candy'],
+  food: ['burger', 'pizza', 'soda', 'coffee', 'chips', 'donut', 'candy'],
   props: ['crate', 'bigcrate', 'barrel', 'ball', 'bigball', 'plank', 'pin', 'cone', 'dominoes', 'tower', 'ramp'],
-  veh: ['car']
+  veh: ['car'],
+  dev: ['gun']
 };
 const MENU = Object.values(CAT_ITEMS).flat();
 const MLAB = { tower: 'Crate tower', car: 'Jeep', dominoes: 'Domino line' };
-const MCOL = { axe: '#b5523b', katana: '#d8dde3', spear: '#a77b4f', crowbar: '#8a1f1f', golf: '#9aa4af', shield: '#2f6fd0', chips: '#e8b923', donut: '#f29fc0', candy: '#6b3a1f', pin: '#f1efe9', neighbor: '#3f7fd0', burger: '#b8743a', soda: '#d0312d', bat: '#c69c6d', sword: '#c9d1d9', hammer: '#3a3f45', pan: '#2b2f36', bot: '#ff6a1a', dummy: '#c9a77a',crate: '#a7743f', bigcrate: '#8a5d30', barrel: '#2f5d86', ball: '#e2552b', bigball: '#8a8780', plank: '#c69c6d', pin: '#f1efe9', cone: '#f26a1b', dominoes: '#f3f3f3', tower: '#a7743f', ramp: '#f2c230', car: '#b3261e' };
+const MCOL = { gun: '#3a3f45', axe: '#b5523b', katana: '#d8dde3', spear: '#a77b4f', crowbar: '#8a1f1f', golf: '#9aa4af', shield: '#2f6fd0', pizza: '#f2c230', coffee: '#8a6240', chips: '#e8b923', donut: '#f29fc0', candy: '#6b3a1f', pin: '#f1efe9', neighbor: '#3f7fd0', burger: '#b8743a', soda: '#d0312d', bat: '#c69c6d', sword: '#c9d1d9', hammer: '#3a3f45', pan: '#2b2f36', bot: '#ff6a1a', dummy: '#c9a77a',crate: '#a7743f', bigcrate: '#8a5d30', barrel: '#2f5d86', ball: '#e2552b', bigball: '#8a8780', plank: '#c69c6d', pin: '#f1efe9', cone: '#f26a1b', dominoes: '#f3f3f3', tower: '#a7743f', ramp: '#f2c230', car: '#b3261e' };
 const geoCache = {};
 function geoOf(kind) {
   if (geoCache[kind]) return geoCache[kind]; const k = K[kind]; let g;
@@ -548,7 +751,7 @@ function buildMesh(kind, id) {
   if (kind === 'car') return bakeGroup(buildCarMesh(id));
   if (K[kind].food) return bakeGroup(buildFood(kind, id || 0));
   if (K[kind].s === 'wpn') return bakeGroup(buildWeapon(kind));
-  if (K[kind].s === 'npc') return kind === 'neighbor' ? buildNeighbor(id || 0) : buildNpc(kind);
+  if (K[kind].s === 'npc') return kind === 'neighbor' ? buildNeighbor(id || 0) : kind === 'police' ? buildPolice(id || 0) : buildNpc(kind);
   const k = K[kind], m =new THREE.Mesh(geoOf(kind), kind === 'ramp' ? rampMats : M[k.mat]);
   m.castShadow = m.receiveShadow = true;
   const band = (r1, r2, h, y, mat) => { const b = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, 16), mat); b.position.y = y; m.add(b); };
@@ -609,6 +812,12 @@ function buildFood(kind, id) {
   if (kind === 'chips') { add(new THREE.BoxGeometry(0.14, 0.2, 0.05), pick(FOODCOL.chips)); add(new THREE.BoxGeometry(0.142, 0.05, 0.052), 0xf4f1ea, 0.03); }
   if (kind === 'candy') { add(new THREE.BoxGeometry(0.13, 0.03, 0.044), pick(FOODCOL.candy)); add(new THREE.BoxGeometry(0.04, 0.032, 0.046), 0xf4f1ea); }
   if (kind === 'donut') { add(new THREE.TorusGeometry(0.048, 0.024, 10, 18), 0xd9a35f, 0, Math.PI / 2); add(new THREE.TorusGeometry(0.048, 0.018, 8, 18), pick(FOODCOL.donut), 0.012, Math.PI / 2); }
+  if (kind === 'pizza') {
+    const w = add(new THREE.CylinderGeometry(0.1, 0.1, 0.016, 3), 0xf2c230); w.rotation.y = Math.PI / 6;
+    const cr = add(new THREE.BoxGeometry(0.175, 0.026, 0.03), 0xc98a3f, 0.004); cr.position.z = -0.05;
+    for (const [px, pz] of [[0, 0.02], [-0.03, -0.02], [0.03, -0.02]]) { const p = add(new THREE.CylinderGeometry(0.014, 0.014, 0.006, 10), 0xb3261e, 0.01); p.position.x = px; p.position.z = pz; }
+  }
+  if (kind === 'coffee') { add(new THREE.CylinderGeometry(0.04, 0.031, 0.12, 14), 0xf4f1ea); add(new THREE.CylinderGeometry(0.038, 0.035, 0.035, 14), 0x8a6240, -0.005); add(new THREE.CylinderGeometry(0.042, 0.042, 0.014, 14), 0x3a3f45, 0.065); }
   if (kind === 'burger') {
     add(new THREE.CylinderGeometry(0.062, 0.058, 0.025, 16), 0xd9a35f, -0.032); add(new THREE.CylinderGeometry(0.064, 0.064, 0.022, 16), 0x5a321c, -0.01);
     add(new THREE.BoxGeometry(0.1, 0.006, 0.1), 0xf2c230, 0.004); add(new THREE.CylinderGeometry(0.068, 0.068, 0.008, 16), 0x4f9a34, 0.011);
@@ -637,6 +846,15 @@ function buildWeapon(kind) {
     const boss = add(new THREE.SphereGeometry(0.07, 14, 10), M.steel, 0); boss.position.z = -0.03; boss.scale.z = 0.6;
     const ring = add(new THREE.TorusGeometry(0.16, 0.02, 6, 24), std({ color: 0xf4f1ea, roughness: 0.6 }), 0); ring.position.z = -0.022;
   }
+  if (kind === 'gun') {
+    const z = (geo, mat, x, y, zz, rx = 0) => { const m = add(geo, mat, y, rx); m.position.x = x; m.position.z = zz; return m; };
+    z(new THREE.BoxGeometry(0.036, 0.055, 0.2), M.dark, 0, 0.03, -0.06);
+    z(new THREE.CylinderGeometry(0.013, 0.013, 0.08, 12), M.steel, 0, 0.035, -0.19, Math.PI / 2);
+    z(new THREE.BoxGeometry(0.038, 0.012, 0.16), std({ color: 0xff7a2a }), 0, 0.062, -0.06);
+    z(new THREE.BoxGeometry(0.032, 0.11, 0.045), M.grip, 0, -0.04, 0.02, 0.25);
+    const tg = z(new THREE.TorusGeometry(0.022, 0.004, 6, 12, Math.PI), M.dark, 0, -0.005, -0.03); tg.rotation.y = Math.PI / 2; tg.rotation.z = Math.PI;
+    z(new THREE.BoxGeometry(0.008, 0.015, 0.01), M.dark, 0, 0.065, -0.14);
+  }
   if (kind === 'pan') { add(new THREE.CylinderGeometry(0.016, 0.016, 0.3, 8), M.grip, -0.3); add(new THREE.CylinderGeometry(0.14, 0.12, 0.035, 20), M.metal, 0.02, Math.PI / 2); }
   return g;
 }
@@ -652,11 +870,12 @@ function addShapes(b, kind) {
   else if (kind === 'crowbar') b.addShape(new CANNON.Cylinder(0.018, 0.018, 0.86, 6));
   else if (kind === 'golf') { b.addShape(new CANNON.Cylinder(0.012, 0.012, 1.0, 6), P(0, 0.02, 0)); b.addShape(B(0.055, 0.025, 0.02), P(0.04, 0.5, 0)); }
   else if (kind === 'shield') b.addShape(B(0.3, 0.3, 0.025));
+  else if (kind === 'gun') { b.addShape(B(0.02, 0.03, 0.1), P(0, 0.03, -0.06)); b.addShape(B(0.016, 0.055, 0.022), P(0, -0.04, 0.02)); }
   else if (K[kind].s === 'npc') b.addShape(B(0.25, 0.85, 0.18));
   else b.addShape(shapeOf(K[kind]));
 }
 const WQ = qX(-1.047);   // how a weapon sits in your fist: pointing forward and a little up
-function weaponHold(kind) { const k = K[kind]; if (k.shield) return { op: new V3(0, 0.04, -0.12), oq: new Q() }; return { op: new V3(0, k.hy, 0).applyQuaternion(WQ).negate(), oq: WQ.clone() }; }
+function weaponHold(kind) { const k = K[kind]; if (k.gun) return { op: new V3(0, -0.02, -0.02), oq: new Q() }; if (k.shield) return { op: new V3(0, 0.04, -0.12), oq: new Q() }; return { op: new V3(0, k.hy, 0).applyQuaternion(WQ).negate(), oq: WQ.clone() }; }
 
 // ---------- NPC robots (grey crash-test bots) ----------
 const SKIN = [0xf1c7a5, 0xd9a37e, 0xa86f4c, 0x6b4430], SHIRT = [0xd0312d, 0x2f9e6e, 0xf2c230, 0x7a4fc0, 0xf28a3d, 0x3fa0d0, 0xe8e2d4], PANTS = [0x2c3e66, 0x3a3a3a, 0x6b5a45, 0x4a5a3a], HAIR = [0x2a1c12, 0x5a3a1e, 0xc9a050, 0x111111, 0x8a8a8a];
@@ -685,6 +904,28 @@ function buildNeighbor(id) {
   const arms = [limbPivot(g, -0.235, 0.38, 0.05, 0.56, shirt, skin, [0.05, 0.05, 0.05]), limbPivot(g, 0.235, 0.38, 0.05, 0.56, shirt, skin, [0.05, 0.05, 0.05])];
   bakeGroup(g, o => legs.includes(o) || arms.includes(o)); for (const p of [...legs, ...arms]) bakeGroup(p);
   g.userData = { legs, arms, bot: false, kind: 'neighbor', mats: { shirt, pants, head: skin, hand: skin, hair } };
+  return wrapNpc(g);
+}
+function buildPolice(id) {
+  const skin = nm(SKIN[id % SKIN.length]), navy = nm(0x1f2f5a), pants = nm(0x161c2c), capC = nm(0x121a33), gold = nm(0xe0b13a);
+  const g = new THREE.Group();
+  const torso = new THREE.Mesh(cap(0.18, 0.3), navy); torso.position.y = 0.17; torso.scale.z = 0.72; g.add(torso);
+  blob(g, M.dark, 0, -0.03, 0, 0.185, 0.04, 0.14);                    // duty belt
+  blob(g, pants, 0, -0.1, 0, 0.17, 0.11, 0.13);
+  blob(g, gold, 0.08, 0.28, 0.125, 0.03, 0.035, 0.012);               // badge
+  blob(g, M.dark, -0.12, 0.36, 0.06, 0.03, 0.05, 0.03);               // shoulder radio
+  blob(g, skin, 0, 0.49, 0, 0.05, 0.06, 0.05);
+  blob(g, skin, 0, 0.64, 0, 0.125, 0.135, 0.125);
+  const hat = new THREE.Mesh(new THREE.SphereGeometry(0.133, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.2), capC); hat.position.set(0, 0.675, -0.01); g.add(hat);
+  blob(g, capC, 0, 0.695, 0.1, 0.11, 0.012, 0.07);                    // cap brim
+  blob(g, gold, 0, 0.74, 0.11, 0.025, 0.025, 0.01);                   // cap badge
+  blob(g, M.dark, 0, 0.652, 0.112, 0.075, 0.022, 0.014);              // sunglasses
+  const legs = [limbPivot(g, -0.09, -0.16, 0.066, 0.7, pants, M.dark, [0.066, 0.046, 0.11]), limbPivot(g, 0.09, -0.16, 0.066, 0.7, pants, M.dark, [0.066, 0.046, 0.11])];
+  const arms = [limbPivot(g, -0.24, 0.38, 0.052, 0.56, navy, skin, [0.05, 0.05, 0.05]), limbPivot(g, 0.24, 0.38, 0.052, 0.56, navy, skin, [0.05, 0.05, 0.05])];
+  const baton = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.55, 8), M.dark); baton.rotation.x = Math.PI / 2; baton.position.set(0, -0.56, 0.2); arms[1].add(baton);
+  const lights = [0xff2020, 0x2050ff].map((c, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), new THREE.MeshBasicMaterial({ color: c })); m.position.set(i ? 0.05 : -0.05, 0.79, 0); g.add(m); return m; });
+  bakeGroup(g, o => legs.includes(o) || arms.includes(o) || lights.includes(o)); for (const p of [...legs, ...arms]) bakeGroup(p);
+  g.userData = { legs, arms, bot: false, kind: 'neighbor', police: true, lights, mats: { shirt: navy, pants, head: skin, hand: skin, hair: capC } };
   return wrapNpc(g);
 }
 function buildNpc(kind) {
@@ -744,7 +985,7 @@ function addObj(kind, pos, quat, owner, id) {
   }
   if (o.body) o.body.oid = o.id;
   if (K[kind].npc) {
-    const maxHp = K[kind].npc === 'neighbor' ? 60 : 100;
+    const maxHp = K[kind].npc === 'neighbor' ? 60 : K[kind].npc === 'police' ? 120 : 100;
     o.npc = { type: K[kind].npc, max: maxHp, hp: maxHp, scared: 0, stuck: 0, yaw: 2 * Math.atan2(quat.y, quat.w), spd: 0, walk: 0, punch: 0, punchT: 0, struck: false, atk: 1, stun: 0, downT: 0, koT: 0, hitCD: 0 };
     o.bar = makeBar(0.5); o.bar.visible = false;
     if (o.body) { o.body.fixedRotation = true; o.body.allowSleep = false; o.body.linearDamping = 0.1; o.body.updateMassProperties(); o.body.addEventListener('collide', e => npcImpacts.push([o, e.body, Math.abs(e.contact.getImpactVelocityAlongNormal())])); }
@@ -753,7 +994,8 @@ function addObj(kind, pos, quat, owner, id) {
 }
 function removeObj(o) {
   if (!idMap.has(o.id)) return;
-  for (const pid of ['h', 'g']) for (const s of ['l', 'r']) if (grabs[pid][s]?.o === o) grabs[pid][s] = null;
+  for (const pid of ['h', 'g']) for (const s of ['l', 'r', 'bl', 'br']) if (grabs[pid][s]?.o === o) grabs[pid][s] = null;
+  for (const k of ['bl', 'br']) if (myBack[k] === o) myBack[k] = null;
   for (const s of ['l', 'r']) if (guestHold[s]?.o === o) guestHold[s] = null;
   scene.remove(o.mesh); disposeBaked(o.mesh); if (o.bar) scene.remove(o.bar);
   const wasRag = !!o.rag; if (o.rag) destroyRag(o);
@@ -763,7 +1005,7 @@ function removeObj(o) {
   idMap.delete(o.id); objs = objs.filter(x => x !== o);
 }
 // ---------- jeep: a single rigid body with our own 4-ray spring suspension and arcade driving ----------
-const JEEP = { mass: 300, wheelR: 0.4, rest: 0.35, k: 6200, damp: 950, attachY: -0.07, wheels: [[0.85, 1.3], [-0.85, 1.3], [0.85, -1.3], [-0.85, -1.3]], wheelBase: 2.6, maxSpeed: 17, revSpeed: 6, accel: 8, brake: 16, maxSteer: 0.6 };
+const JEEP = { mass: 300, wheelR: 0.4, rest: 0.35, k: 6200, damp: 950, attachY: -0.07, wheels: [[0.85, 1.3], [-0.85, 1.3], [0.85, -1.3], [-0.85, -1.3]], wheelBase: 2.6, maxSpeed: 25, revSpeed: 6, accel: 8, brake: 16, maxSteer: 0.6 };
 function makeChassis(pos, quat) {
   const ch = new CANNON.Body({ mass: JEEP.mass, material: defMat });
   ch.addShape(new CANNON.Box(new CANNON.Vec3(0.95, 0.32, 2.0)), new CANNON.Vec3(0, 0.12, 0));
@@ -805,15 +1047,27 @@ const av = { head: new THREE.Group(), body: new THREE.Group(), hands: [makeHand(
   part(new THREE.CapsuleGeometry(0.19, 0.2, 6, 14), av.suit, 0, -0.5, 0.03).scale.z = 0.72;
   part(new THREE.TorusGeometry(0.19, 0.03, 8, 22), M.dark, 0, -0.74, 0.03).rotation.x = Math.PI / 2;
   for (const sx of [-1, 1]) { const sp = part(new THREE.SphereGeometry(0.08, 12, 8), M.dark, sx * 0.23, -0.29, 0.03); sp.scale.y = 0.7; part(new THREE.CapsuleGeometry(0.07, 0.54, 6, 12), av.suit, sx * 0.1, -1.12, 0.03); const boot = part(new THREE.SphereGeometry(0.08, 12, 8), M.dark, sx * 0.1, -1.47, -0.03); boot.scale.set(0.9, 0.6, 1.4); }
+  { const ph = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.15, 0.02), std({ color: 0x15171b })); ph.position.set(-0.24, -0.8, 0.05); ph.rotation.y = Math.PI / 2; av.body.add(ph); }
   scene.add(av.head, av.body, ...av.hands); av.head.visible = av.body.visible = false; av.hands.forEach(h => h.visible = false);
   av.bar = makeBar(0.4); av.bar.visible = false;
 }
 
 // ================= grabbing (simulated on the host) =================
-const grabs = { h: { l: null, r: null }, g: { l: null, r: null } };
+const grabs = { h: { l: null, r: null, bl: null, br: null }, g: { l: null, r: null, bl: null, br: null } };
 const guestHold = { l: null, r: null };
 const poseStore = { p: new V3(), q: new Q() };
+const _bp = new V3(), _bq = new Q(), _byq = new Q(), _bz = new V3();
+function bodyYawQ(pid) {   // the way your body faces (head yaw only)
+  if (pid === 'h') { camera.getWorldPosition(_bp); camera.getWorldQuaternion(_bq); }
+  else { if (!(conn && conn.open) || !av.tgt) return null; _bp.copy(av.head.position); _bq.copy(av.head.quaternion); }
+  tv3.set(0, 0, -1).applyQuaternion(_bq); return _byq.setFromAxisAngle(UP, Math.atan2(-tv3.x, -tv3.z));
+}
+function backPose(pid, slot) {
+  const q = bodyYawQ(pid); if (!q) return null;
+  poseStore.p.set(slot === 'bl' ? -0.13 : 0.13, -0.42, 0.17).applyQuaternion(q).add(_bp); poseStore.q.copy(q); return poseStore;
+}
 function handPose(pid, s) {
+  if (s === 'bl' || s === 'br') return backPose(pid, s);
   let o;
   if (pid === 'h') o = handOf(s);
   else { if (!(conn && conn.open) || !av.tgt) return null; o = av.hands[s === 'l' ? 0 : 1]; }
@@ -835,6 +1089,12 @@ function setFrozen(o, f) {
   showFrozen(o);
 }
 function deleteObj(o) { if (!o || o.kind === 'wball' || o.kind === 'seesaw') return; removeObj(o); }
+function backHold(o, slot) { return { op: new V3(), oq: K[o.kind].shield ? new Q() : new Q().setFromAxisAngle(new V3(0, 0, 1), slot === 'bl' ? 0.45 : -0.45).multiply(qX(0.2)) }; }
+function hostStow(pid, s, slot) {
+  const g = grabs[pid][s]; if (!g || K[g.o.kind].s !== 'wpn' || grabs[pid][slot]) return false;
+  grabs[pid][s] = null; const b = g.b || g.o.body; grabs[pid][slot] = { o: g.o, b, ...backHold(g.o, slot) }; b.collisionResponse = false; return true;
+}
+function hostDraw(pid, s, slot) { const g = grabs[pid][slot]; if (!g || grabs[pid][s]) return false; startGrab(pid, s, g.o, true); return true; }
 function startGrab(pid, s, o, snap, pull) {
   if (o && o.frozen) setFrozen(o, false);
   if (!o || o.static || o.car || !o.body) return;
@@ -844,7 +1104,8 @@ function startGrab(pid, s, o, snap, pull) {
     if (!o.rag) makeRagdoll(o);
     if (o.rag) { let bd = 1e9; for (const p of o.rag.parts) { const d = Math.hypot(p.body.position.x - hp.p.x, p.body.position.y - hp.p.y, p.body.position.z - hp.p.z); if (d < bd) { bd = d; body = p.body; } } }
   }
-  for (const p of ['h', 'g']) for (const x of ['l', 'r']) { const g = grabs[p][x]; if (g && (g.b || g.o.body) === body) grabs[p][x] = null; }
+  for (const p of ['h', 'g']) for (const x of ['l', 'r', 'bl', 'br']) { const g = grabs[p][x]; if (g && (g.b || g.o.body) === body) grabs[p][x] = null; }
+  body.collisionResponse = true;
   if (snap && K[o.kind].s === 'wpn') { grabs[pid][s] = { o, b: body, ...weaponHold(o.kind) }; return; }
   const inv = hp.q.clone().invert();
   if (pull) { grabs[pid][s] = { o, b: body, op: new V3(0, 0, -0.14), oq: inv.clone().multiply(new Q(body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w)) }; return; }
@@ -894,10 +1155,11 @@ function driveCar(o) {
   for (let i = 0; i < 4; i++) {
     const [lx, lz] = JEEP.wheels[i], w = c.ws[i];
     q.vmult(_wp.set(lx, JEEP.attachY, lz), _wp); _wp.vadd(ch.position, _rf);
-    _rf.vadd(up.scale(-(JEEP.rest + JEEP.wheelR + 0.25)), _rt);
-    _ray.reset(); world.raycastClosest(_rf, _rt, { collisionFilterMask: 1, skipBackfaces: true }, _ray);
-    if (_ray.hasHit) {
-      const dist = _ray.distance - JEEP.wheelR, comp = JEEP.rest - dist;
+    // road height under this wheel (flat street, or a ramp) measured directly, then along the jeep's down axis
+    const gY = groundAt(_rf.x, _rf.z, _rf.y + 0.6); w.g = gY;
+    const along = (_rf.y - gY) / Math.max(0.35, up.y);
+    if (up.y > 0.35 && along < JEEP.rest + JEEP.wheelR + 0.25) {
+      const dist = along - JEEP.wheelR, comp = JEEP.rest - dist;
       w.d = Math.max(0.02, Math.min(JEEP.rest, dist)); w.hit = comp > -0.02;
       if (comp > 0) {
         ch.getVelocityAtWorldPoint(_rf, _wv); const vUp = _wv.dot(up);
@@ -931,6 +1193,8 @@ function driveCar(o) {
   const w = ch.angularVelocity, ax = up.cross(new CANNON.Vec3(0, 1, 0)), k = up.y > 0.2 ? 16 : 5;
   w.x += ax.x * k * FIX; w.y += ax.y * k * FIX; w.z += ax.z * k * FIX;
   const wu = w.dot(up); w.x -= (w.x - up.x * wu) * 4 * FIX; w.y -= (w.y - up.y * wu) * 4 * FIX; w.z -= (w.z - up.z * wu) * 4 * FIX;
+  const minY = groundAt(ch.position.x, ch.position.z, ch.position.y + 1) + 0.45;
+  if (up.y > 0.6 && ch.position.y < minY) { ch.position.y = minY; if (ch.velocity.y < 0) ch.velocity.y = 0; }
   if (up.y < 0.3) { c.flipT = (c.flipT || 0) + FIX; if (c.flipT > 1.5) { uprightCar(o); c.flipT = 0; } } else c.flipT = 0;
 }
 const _wq = new Q(), _sq = new Q(), _xq = new Q(), _wl = new V3();
@@ -939,6 +1203,7 @@ function placeWheels(o) {   // wheel meshes follow the suspension, steer and spi
   for (let i = 0; i < 4; i++) {
     const [lx, lz] = JEEP.wheels[i];
     _wl.set(lx, JEEP.attachY - c.ws[i].d, lz).applyQuaternion(m.quaternion).add(m.position);
+    const floorY = (c.ws[i].g || 0) + JEEP.wheelR; if (_wl.y < floorY) _wl.y = floorY;   // a tyre is never drawn inside the road
     _sq.setFromAxisAngle(UP, i < 2 ? c.steer : 0); _xq.setFromAxisAngle(_xAxis, c.spin);
     c.wheels[i].position.copy(_wl); c.wheels[i].quaternion.copy(m.quaternion).multiply(_sq).multiply(_xq);
   }
@@ -969,6 +1234,8 @@ function populate() {
   addObj('car', new V3(17.7, 0.95, 11), qY(Math.PI), 'w');
   addObj('car', new V3(-22.3, 0.95, -11), Z, 'w');
   addObj('car', new V3(20, 0.95, -16), Z, 'w');                  // one at the pumps
+  addObj('car', new V3(3, 0.95, -74), qY(Math.PI), 'w');          // one on the highway on-ramp
+  addObj('car', new V3(-86, 0.95, 92), Z, 'w');                   // one in the Burger Barn lot
   for (const [x, z] of [[-30, 7.3], [-10, 7.3], [-50, -7.3], [50, 7.3]]) addObj('barrel', new V3(x, 0.46, z), Z, 'w');
   for (let i = 0; i < 5; i++) addObj('cone', new V3(-36 + i * 1.6, 0.26, 3.5), Z, 'w');
   for (let i = 0; i < 4; i++) addObj('crate', new V3(30.2, 0.31 + (i % 2) * 0.61, -31 - Math.floor(i / 2) * 0.62), Z, 'w');
@@ -978,7 +1245,9 @@ function populate() {
 // ---------- store shelves restock themselves after things get eaten ----------
 const foodSlots = [];
 function stockStore() {
-  const put = (kind, x, y, z) => { const p = new V3(x, y, z); const o = addObj(kind, p, new Q(), 'w'); foodSlots.push({ kind, p, id: o.id, t: 0 }); };
+  const put = (kind, x, y, z, q) => { const p = new V3(x, y, z), qq = q || new Q(); const o = addObj(kind, p, qq, 'w'); foodSlots.push({ kind, p, q: qq, id: o.id, t: 0 }); };
+  const flatQ = qX(Math.PI / 2);
+  for (const sl of SHOP_SLOTS) { const k = K[sl.kind], up = sl.flat ? k.h[2] : (k.h ? k.h[1] : k.hh); put(sl.kind, sl.x, sl.y + up + 0.015, sl.z, sl.flat ? flatQ : null); }
   const kinds = [['chips', 'chips'], ['candy', 'donut'], ['donut', 'chips']];
   AISLES.forEach((sx, i) => {
     for (const side of [-0.25, 0.25]) for (const [li, y] of [[0, 0.65], [1, 1.15]]) {
@@ -993,7 +1262,7 @@ function restockFood() {
   for (const sl of foodSlots) {
     if (idMap.has(sl.id)) continue;
     if (!sl.t) sl.t = simT + 25;
-    else if (simT > sl.t) { sl.id = addObj(sl.kind, sl.p, new Q(), 'w').id; sl.t = 0; }
+    else if (simT > sl.t) { sl.id = addObj(sl.kind, sl.p, sl.q || new Q(), 'w').id; sl.t = 0; }
   }
 }
 function eatFood(pid, o) {
@@ -1062,7 +1331,7 @@ function tellBanner(pid, text) { if (pid === myId()) setBanner(text, 2); else se
 // ================= physics step (host) =================
 function preStep() {
   pathBudget = 1;
-  for (const pid of ['h', 'g']) for (const s of ['l', 'r']) {
+  for (const pid of ['h', 'g']) for (const s of ['l', 'r', 'bl', 'br']) {
     const gr = grabs[pid][s]; if (!gr) continue;
     const hp = handPose(pid, s); if (!hp || !idMap.has(gr.o.id)) { grabs[pid][s] = null; continue; }
     const b = gr.b || gr.o.body; b.wakeUp();
@@ -1108,13 +1377,35 @@ let simT = 0, pvp = true;
 const php = { h: { hp: 100, ko: 0 }, g: { hp: 100, ko: 0 } }, kos = { h: 0, g: 0 };
 const headPos = { h: new V3(0, 1.6, 4), g: new V3(2, 1.6, 4) };
 const npcImpacts = [], cool = new Map();
-const isHeld = o => ['h', 'g'].some(p => grabs[p].l?.o === o || grabs[p].r?.o === o);
+const isHeld = o => ['h', 'g'].some(p => grabs[p].l?.o === o || grabs[p].r?.o === o || grabs[p].bl?.o === o || grabs[p].br?.o === o);
 const heldBy = o => { for (const p of ['h', 'g']) if (grabs[p].l?.o === o || grabs[p].r?.o === o) return p; return null; };
 const alive = pid => (pid === 'h' || (conn && conn.open)) && php[pid].ko <= 0 && !seatOf(pid);
 function cooled(key, t = 0.4) { const last = cool.get(key) || -9; if (simT - last < t) return false; cool.set(key, simT); return true; }
 function emitEv(ev) { handleEv(ev); send({ t: 'ev', ev }); }
+const _sr = new CANNON.RaycastResult();
+function hostFire(pid, s) {
+  const gr = grabs[pid][s]; if (!gr || !K[gr.o.kind].gun || !alive(pid)) return;
+  const b = gr.o.body, q = b.quaternion;
+  const mz = q.vmult(new CANNON.Vec3(0, 0.035, -0.24)).vadd(b.position), dir = q.vmult(new CANNON.Vec3(0, 0, -1));
+  const far = mz.vadd(dir.scale(120));
+  _sr.reset(); world.raycastClosest(mz, far, { skipBackfaces: true }, _sr);
+  let dist = _sr.hasHit ? _sr.distance : 120, hitBody = _sr.hasHit ? _sr.body : null, hitPlayer = null;
+  const M3 = new V3(mz.x, mz.y, mz.z), D3 = new V3(dir.x, dir.y, dir.z);
+  for (const tg of targets()) {
+    if (!tg.pid || tg.pid === pid || !pvp) continue;
+    for (let t = 0.3; t < dist; t += 0.2) if (segDist(_p.copy(M3).addScaledVector(D3, t), tg.a, tg.b) < tg.r) { dist = t; hitPlayer = tg.pid; hitBody = null; break; }
+  }
+  const end = M3.clone().addScaledVector(D3, dist);
+  if (hitPlayer) hurtPlayer(hitPlayer, 20, D3, pid);
+  else if (hitBody && !hitBody.isHand) {
+    const o = hitBody.oid !== undefined ? idMap.get(hitBody.oid) : null;
+    if (o && o.npc) hurtNpc(o, 34, D3.clone(), pid);
+    else if (hitBody.mass > 0) { hitBody.wakeUp(); hitBody.applyImpulse(dir.scale(Math.min(40, hitBody.mass * 6)), new CANNON.Vec3(end.x - hitBody.position.x, end.y - hitBody.position.y, end.z - hitBody.position.z)); }
+  }
+  emitEv({ e: 'shot', who: pid, a: [r3(mz.x), r3(mz.y), r3(mz.z)], b: [r3(end.x), r3(end.y), r3(end.z)] });
+}
 function hurtPlayer(pid, amt, dir, by, clang) {
-  const p = php[pid]; if (!alive(pid)) return;
+  const p = php[pid]; if (!alive(pid) || p.god) return;
   amt = Math.round(amt); p.hp = Math.max(0, p.hp - amt);
   emitEv({ e: 'hit', who: pid, a: amt, d: [r3(dir.x), r3(dir.z)], k: clang ? 'clang' : 'thud' });
   if (p.hp <= 0) {
@@ -1198,7 +1489,8 @@ function makeRagdoll(o) {
 }
 function destroyRag(o) {
   if (!o.rag) return;
-  for (const pid of ['h', 'g']) for (const s of ['l', 'r']) if (grabs[pid][s]?.o === o) grabs[pid][s] = null;
+  for (const pid of ['h', 'g']) for (const s of ['l', 'r', 'bl', 'br']) if (grabs[pid][s]?.o === o) grabs[pid][s] = null;
+  for (const k of ['bl', 'br']) if (myBack[k] === o) myBack[k] = null;
   for (const c of o.rag.constraints) world.removeConstraint(c);
   for (const p of o.rag.parts) { world.removeBody(p.body); scene.remove(p.mesh); disposeBaked(p.mesh); }
   o.rag = null;
@@ -1232,7 +1524,7 @@ function hurtNpc(o, amt, dir, by, clang) {
 const NB_LINES = [{ a: 'x', v: 7, lo: -90, hi: 90 }, { a: 'x', v: -7, lo: -90, hi: 90 }, { a: 'x', v: 53, lo: -90, hi: 90 }, { a: 'x', v: -53, lo: -90, hi: 90 }, { a: 'x', v: 67, lo: -90, hi: 90 }, ...SX.flatMap(c => [{ a: 'z', v: c + 7, lo: -52, hi: 52 }, { a: 'z', v: c - 7, lo: -52, hi: 52 }])];
 function linePoint(l, t) { return l.a === 'x' ? new V3(t, 0, l.v) : new V3(l.v, 0, t); }
 function pickGoal(n, p) {
-  if (Math.random() < 0.3 && POI.length) { const q = POI[(Math.random() * POI.length) | 0]; n.goal = freePoint(q.x, q.z); return; }
+  if (Math.random() < 0.3 && POI.length) { const q = POI[(Math.random() * POI.length) | 0]; if (!(q.h !== undefined && homes[q.h].locked)) { n.goal = freePoint(q.x, q.z); return; } }
   for (let i = 0; i < 8; i++) {
     const l = NB_LINES[(Math.random() * NB_LINES.length) | 0], cur = l.a === 'x' ? p.x : p.z;
     const q = linePoint(l, THREE.MathUtils.clamp(cur + (Math.random() * 2 - 1) * 35, l.lo, l.hi));
@@ -1298,9 +1590,57 @@ function toggleAuto(which) {
   const t = which === 'bots' ? (on ? 'Bots incoming: they will keep spawning' : 'Auto bots off') : (on ? 'Neighbors are out walking' : 'Neighbors gone home');
   setBanner(t, 2.2); send({ t: 'msg', x: t });
 }
+function policeStep(o) {
+  const n = o.npc, b = o.body, pos = b.position;
+  let tp = null, tpid = null, tnpc = null, guard = false;
+  if (n.leaving) { /* job done: stand down and wait to leave */ }
+  else if (n.target) { if (alive(n.target)) { tpid = n.target; tp = headPos[tpid]; } }
+  else {   // nobody else to arrest: deal with brawler bots near the caller, otherwise escort the caller
+    let bd = 40; for (const x of objs) if (x.npc && x.npc.type === 'bot' && x.npc.hp > 0 && x.body && !x.rag) { const d = Math.hypot(x.body.position.x - pos.x, x.body.position.z - pos.z); if (d < bd) { bd = d; tnpc = x; } }
+    if (tnpc) tp = tnpc.body.position; else if (n.caller && alive(n.caller)) { tp = headPos[n.caller]; guard = true; }
+  }
+  n.atk -= FIX; let vx = 0, vz = 0;
+  if (n.punchT > 0) {
+    n.punchT -= FIX; n.punch = Math.sin(Math.PI * Math.min(1, 1 - n.punchT / 0.42));
+    if (!n.struck && n.punchT < 0.2 && tp) {
+      n.struck = true; const d = Math.hypot(tp.x - pos.x, tp.z - pos.z), dir = tv3.set(tp.x - pos.x, 0, tp.z - pos.z).normalize();
+      if (d < 1.5) { if (tpid) hurtPlayer(tpid, 12, dir, null); else if (tnpc) hurtNpc(tnpc, 20, dir.clone(), n.caller); }
+    }
+  } else n.punch = 0;
+  if (n.stun > 0) n.stun -= FIX;
+  else if (tp) {
+    const dx = tp.x - pos.x, dz = tp.z - pos.z, d = Math.hypot(dx, dz) || 1; let want = Math.atan2(dx, dz);
+    if (d > (guard ? 2.5 : 1.0)) { [vx, vz] = navSteer(n, pos, tp, d > 4 ? 3.6 : 2.6); want = Math.atan2(vx, vz); }
+    else if (!guard && n.atk <= 0 && n.punchT <= 0) { n.punchT = 0.42; n.struck = false; n.atk = 0.8; }
+    const da = ((want - n.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI; n.yaw += da * Math.min(1, FIX * 6);
+  }
+  if (n.stun <= 0) { b.velocity.x = vx; b.velocity.z = vz; }
+  n.spd = Math.hypot(b.velocity.x, b.velocity.z);
+  b.quaternion.setFromEuler(0, n.yaw, 0); b.angularVelocity.set(0, 0, 0);
+}
+const policeOut = () => objs.some(o => o.kind === 'police' && o.npc && !o.npc.gone);
+function callPolice(pid) {   // host decides
+  if (!alive(pid)) return;
+  if (policeOut()) { tellBanner(pid, 'Police are already on a call'); return; }
+  const other = pid === 'h' ? 'g' : 'h', tgt = alive(other) ? other : null, anchor = headPos[tgt || pid];
+  let made = 0;
+  for (let k = 0; k < 24 && made < 2; k++) {
+    const a = Math.random() * Math.PI * 2, r = 16 + Math.random() * 8, p = freePoint(anchor.x + Math.cos(a) * r, anchor.z + Math.sin(a) * r);
+    if (!p) continue;
+    const o = addObj('police', new V3(p.x, 0.9, p.z), qY(Math.atan2(anchor.x - p.x, anchor.z - p.z)), 'auto');
+    o.npc.target = tgt; o.npc.caller = pid; o.npc.life = 75; o.npc.yaw = Math.atan2(anchor.x - p.x, anchor.z - p.z); made++;
+  }
+  emitEv({ e: 'police', who: pid, tgt: tgt || '' });
+}
 function npcStep(o) {
   const n = o.npc, b = o.body;
   n.hitCD -= FIX; n.flash = (n.flash || 0) - FIX;
+  if (n.type === 'police') {   // the call ends when time runs out or the suspect goes down (even while an officer is ragdolled)
+    n.life = (n.life ?? 75) - FIX;
+    if (n.target && !alive(n.target)) n.leaving = true;
+    if (n.leaving) n.done = (n.done || 0) + FIX;
+    if (n.life <= 0 || n.done > 5) { n.gone = true; return; }
+  }
   if (o.rag) {
     n.spd = 0; n.punch = 0;
     if (n.hp <= 0) { n.koT -= FIX; if (n.koT <= 0) n.gone = true; return; }
@@ -1326,6 +1666,7 @@ function npcStep(o) {
   }
   let tgt = null, bd = 1e9;
   if (n.type === 'neighbor') { neighborStep(o); return; }
+  if (n.type === 'police') { policeStep(o); return; }
   if (n.type === 'bot') for (const pid of ['h', 'g']) { if (!alive(pid)) continue; const h = headPos[pid], d = Math.hypot(h.x - b.position.x, h.z - b.position.z); if (d < bd) { bd = d; tgt = pid; } }
   n.atk -= FIX;
   if (n.punchT > 0) {
@@ -1369,7 +1710,7 @@ function combatStep() {
   // swung weapons (and anything held with the beam)
   for (const pid of ['h', 'g']) for (const s of ['l', 'r']) {
     const gr = grabs[pid][s]; if (!gr || !alive(pid)) continue;
-    const o = gr.o, k = K[o.kind], b = o.body; if (k.s !== 'wpn' || k.shield) continue;
+    const o = gr.o, k = K[o.kind], b = o.body; if (k.s !== 'wpn' || k.shield || k.gun) continue;
     const q = tq.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
     for (const t of [0.4, 0.7, 1]) {
       const ly = k.hy + (k.ty - k.hy) * t;
@@ -1429,7 +1770,7 @@ function hostPlayers(dt) {
   for (const pid of ['h', 'g']) {
     const p = php[pid];
     if (p.ko > 0) { p.ko -= dt; if (p.ko <= 0) { p.hp = 100; emitEv({ e: 'respawn', who: pid }); } }
-    else if (p.hp < 100 && simT % 1 < dt) p.hp = Math.min(100, p.hp + 1);
+    else if (p.hp < 100) { const hi = homes.findIndex(h => h.owner === pid); p.hp = Math.min(100, p.hp + (hi >= 0 && insideHouse(hi, headPos[pid]) ? 8 : 1) * dt); }
     if (pid === 'g' && !(conn && conn.open)) { p.hp = 100; p.ko = 0; }
   }
 }
@@ -1521,6 +1862,8 @@ const SFX = {
   thud: () => { tone(160, 55, 0.18, 'sine', 0.5); tone(90, 40, 0.12, 'triangle', 0.3); },
   clang: () => { tone(1250, 1180, 0.4, 'square', 0.06); tone(1870, 1800, 0.35, 'sine', 0.12); tone(160, 60, 0.12, 'sine', 0.3); },
   hurt: () => tone(220, 90, 0.25, 'sawtooth', 0.12),
+  siren: () => { for (let i = 0; i < 6; i++) tone(i % 2 ? 640 : 900, i % 2 ? 900 : 640, 0.4, 'triangle', 0.09, i * 0.4); },
+  shot: () => { tone(900, 120, 0.12, 'square', 0.12); tone(140, 40, 0.18, 'sine', 0.4); },
   eat: () => [0, 0.09, 0.18, 0.27].forEach(d => tone(250 + Math.random() * 500, 70, 0.06, 'sawtooth', 0.12, d)),
   ko: () => [440, 330, 220].forEach((f, i) => tone(f, f * 0.9, 0.18, 'triangle', 0.25, i * 0.12))
 };
@@ -1529,19 +1872,37 @@ hurtVeil.renderOrder = 20; camera.add(hurtVeil);
 let veilT = 0; const shove = new V3();
 const SPAWN = { h: new V3(-20, 0, 2), g: new V3(-18, 0, 2) };
 function respawnMe() {
-  const sp = SPAWN[myId()]; tv3.copy(camera.position).applyAxisAngle(UP, rig.rotation.y);
+  const hi = myHome(), sp = hi >= 0 ? HOUSES[hi].living : SPAWN[myId()]; tv3.copy(camera.position).applyAxisAngle(UP, rig.rotation.y);
   rig.position.set(sp.x - tv3.x, 0, sp.z - tv3.z); shove.set(0, 0, 0); pv.set(0, 0, 0); yank.on = false;
 }
+const tracers = [0, 1, 2, 3].map(() => { const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V3(), new V3()]), new THREE.LineBasicMaterial({ color: 0xffe08a })); l.frustumCulled = false; l.visible = false; l.userData.t = 0; scene.add(l); return l; });
+let tracerI = 0;
+const flash = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd35c })); flash.visible = false; flash.userData.t = 0; scene.add(flash);
+function fadeShots(dt) { for (const t of tracers) if (t.visible && (t.userData.t -= dt) <= 0) t.visible = false; if (flash.visible && (flash.userData.t -= dt) <= 0) flash.visible = false; }
 function handleEv(ev) {
   const mine = ev.who === myId();
   switch (ev.e) {
     case 'hit':
       if (mine) { veilT = 0.5; SFX.hurt(); haptic('l', 0.9, 80); haptic('r', 0.9, 80); if (!myRide()) shove.set(+ev.d[0] || 0, 0, +ev.d[1] || 0).multiplyScalar(Math.min(4, ev.a * 0.18)); }
       (ev.k === 'clang' ? SFX.clang : SFX.thud)(); break;
+    case 'shot': {
+      const tr = tracers[tracerI++ % tracers.length], a = tr.geometry.attributes.position;
+      a.setXYZ(0, ev.a[0], ev.a[1], ev.a[2]); a.setXYZ(1, ev.b[0], ev.b[1], ev.b[2]); a.needsUpdate = true; tr.visible = true; tr.userData.t = 0.07;
+      flash.position.set(ev.a[0], ev.a[1], ev.a[2]); flash.visible = true; flash.userData.t = 0.05;
+      SFX.shot(); if (ev.who === myId()) { haptic('r', 0.8, 50); haptic('l', 0.3, 30); } break;
+    }
     case 'thud': (ev.k === 'clang' ? SFX.clang : SFX.thud)(); break;
     case 'ko': SFX.ko(); if (mine) setBanner('Knocked out! Back in 4 seconds', 3.5); else if (ev.by === myId()) setBanner('You knocked out your partner!', 3); else setBanner('Your partner got knocked out', 2.5); break;
     case 'botko': SFX.ko(); if (ev.by === myId()) setBanner('Bot down', 1.2); break;
     case 'eat': if (mine) { SFX.eat(); haptic('l', 0.3, 40); haptic('r', 0.3, 40); setBanner(ev.a > 0 ? `${ev.f}: +${ev.a} HP` : `${ev.f}: yum`, 1.6); } break;
+    case 'home':
+      if (mine) { tone(520, 780, 0.15, 'sine', 0.2); setBanner({ claim: 'This is your home now! Lock it from the Home tab', unclaim: 'You moved out', locked: "Door locked: bots can't get in", unlocked: 'Door unlocked' }[ev.k] || 'Home', 3); }
+      else if (ev.k === 'claim') setBanner('Your partner claimed a home', 2); break;
+    case 'police':
+      SFX.siren();
+      if (mine) setBanner(ev.tgt ? 'Police are on the way. You are safe.' : 'Police are on the way to protect you', 3.5);
+      else if (ev.tgt === myId()) setBanner('Someone called the police on you. Run!', 4);
+      break;
     case 'respawn': if (mine) { respawnMe(); setBanner('Back in the fight', 1.5); } break;
   }
 }
@@ -1606,13 +1967,37 @@ const aim = { hit: false, point: new V3(), normal: new V3(0, 1, 0), obj: null, m
 function objFromHit(o3) { while (o3) { if (o3.userData.oid !== undefined) return idMap.get(o3.userData.oid) || null; o3 = o3.parent; } return null; }
 
 const menuMesh = panel(0.96, 0.75, 1024, 800); menuMesh.material.depthTest = false; menuMesh.renderOrder = 12; menuMesh.visible = false; scene.add(menuMesh);
-const CATS = [['wpn', 'Weapons'], ['npc', 'NPCs'], ['food', 'Food'], ['props', 'Props'], ['veh', 'Vehicles'], ['music', 'Music']];
+const CATS = [['wpn', 'Weapons'], ['npc', 'NPCs'], ['food', 'Food'], ['props', 'Props'], ['veh', 'Vehicles'], ['music', 'Music'], ['home', 'Home'], ['dev', 'Dev']];
+let devUnlocked = false, devEntry = '', devMsg = '';
+const DEV_HASH = 'MDgwNA==';
+function devCheck() { if (devEntry.split('').reverse().join('') === atob(DEV_HASH)) { devUnlocked = true; devMsg = ''; tone(600, 900, 0.15, 'sine', 0.2); } else { devMsg = 'Wrong code'; tone(200, 120, 0.2, 'square', 0.1); } devEntry = ''; buildMB(); menuKey = ''; }
 let menuCat = 'wpn', MB = [];
 function buildMB() {
   MB = [];
   TOOLS.forEach((t, i) => MB.push({ x: 24 + i * 197, y: 92, w: 185, h: 76, lab: () => TLAB[t], on: () => tool === t, act: () => { setTool(t); closeMenu(); } }));
-  CATS.forEach(([c, lab], i) => MB.push({ x: 24 + i * 163, y: 184, w: 155, h: 64, tab: true, lab: () => lab, on: () => menuCat === c, act: () => { menuCat = c; buildMB(); menuKey = ''; } }));
-  if (menuCat === 'music') {
+  CATS.forEach(([c, lab], i) => MB.push({ x: 24 + i * 122, y: 184, w: 116, h: 64, tab: true, lab: () => lab, on: () => menuCat === c, act: () => { menuCat = c; buildMB(); menuKey = ''; } }));
+  if (menuCat === 'dev' && !devUnlocked) {
+    MB.push({ x: 24, y: 264, w: 476, h: 60, info: true, lab: () => devMsg || ('Code: ' + ('•'.repeat(devEntry.length) || '____')), on: () => false, act: () => {} });
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Clear', '0', 'Enter'].forEach((k, i) => { const c = i % 3, r = (i / 3) | 0;
+      MB.push({ x: 24 + c * 160, y: 334 + r * 68, w: 150, h: 60, lab: () => k, on: () => false, act: () => { if (k === 'Clear') devEntry = ''; else if (k === 'Enter') return devCheck(); else if (devEntry.length < 6) devEntry += k; devMsg = ''; menuKey = ''; } }); });
+    MB.push({ x: 516, y: 264, w: 484, h: 328, info: true, lab: () => 'Dev tools are locked', on: () => false, act: () => {} });
+  } else if (menuCat === 'dev') {
+    MB.push({ x: 24, y: 264, w: 230, h: 102, item: 'gun', lab: () => 'Gun', on: () => tool === 'spawn' && MENU[sel] === 'gun', act: () => { sel = MENU.indexOf('gun'); setTool('spawn'); closeMenu(); } });
+    MB.push({ x: 270, y: 264, w: 360, h: 102, lab: () => php[myId()].god ? 'God mode: On' : 'God mode: Off', on: () => !!php[myId()].god, act: () => { const on = !php[myId()].god; php[myId()].god = on; if (!isHost()) send({ t: 'god', on }); } });
+    MB.push({ x: 646, y: 264, w: 354, h: 102, lab: () => fastWalk ? 'Fast walk: On' : 'Fast walk: Off', on: () => fastWalk, act: () => { fastWalk = !fastWalk; } });
+    MB.push({ x: 24, y: 382, w: 976, h: 92, info: true, lab: () => 'Gun: hold it, trigger fires, grip drops it', on: () => false, act: () => {} });
+    MB.push({ x: 24, y: 490, w: 300, h: 92, lab: () => 'Lock dev tools', on: () => false, act: () => { devUnlocked = false; php[myId()].god = false; fastWalk = false; if (!isHost()) send({ t: 'god', on: false }); buildMB(); menuKey = ''; } });
+  } else if (menuCat === 'home') {
+    const hi = myHome();
+    MB.push({ x: 24, y: 264, w: 976, h: 72, info: true, lab: () => hi >= 0 ? `You own house #${hi + 1}${homes[hi].locked ? '  ·  door locked' : '  ·  door open'}` : "You don't own a home yet", on: () => false, act: () => {} });
+    if (hi >= 0) {
+      MB.push({ x: 24, y: 350, w: 310, h: 100, lab: () => 'Go home', on: () => false, act: () => goHome() });
+      MB.push({ x: 346, y: 350, w: 320, h: 100, lab: () => homes[hi].locked ? 'Unlock door' : 'Lock door', on: () => homes[hi].locked, act: () => doHome('lock', hi) });
+      MB.push({ x: 678, y: 350, w: 322, h: 100, lab: () => 'Move out', on: () => false, act: () => doHome('unclaim', hi) });
+    }
+    MB.push({ x: 24, y: 466, w: 976, h: 60, info: true, lab: () => 'To claim a house, grab the FOR SALE sign in its yard', on: () => false, act: () => {} });
+    MB.push({ x: 24, y: 534, w: 976, h: 60, info: true, lab: () => 'Your home: respawn there, heal faster inside, lock bots out', on: () => false, act: () => {} });
+  } else if (menuCat === 'music') {
     GENRE_KEYS.forEach((g, i) => MB.push({ x: 24 + i * 246, y: 276, w: 230, h: 100, lab: () => GENRES[g].name, on: () => genre === g, act: () => setGenre(g) }));
     MB.push({ x: 24, y: 392, w: 170, h: 100, lab: () => 'Vol −', on: () => false, act: () => setVolume(musicVol - 0.1) });
     MB.push({ x: 206, y: 392, w: 280, h: 100, info: true, lab: () => `Volume ${Math.round(musicVol * 100)}%`, on: () => false, act: () => {} });
@@ -1632,7 +2017,8 @@ function buildMB() {
 let menuKey = '', menuHover = -1;
 function menuIndexAt(uv) { const px = uv.x * 1024, py = (1 - uv.y) * 800; return MB.findIndex(b => !b.info && px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h); }
 function drawMenu() {
-  const key = [menuHover, tool, sel, moon, pvp, autoBots, autoNb, musicOn, musicVol, genre, menuCat].join('|'); if (key === menuKey) return; menuKey = key;
+  if (menuCat === 'home') { const hk = myHome() + '|' + (myHome() >= 0 && homes[myHome()].locked); if (hk !== drawMenu.hk) { drawMenu.hk = hk; buildMB(); menuKey = ''; } }
+  const key = [menuHover, tool, sel, moon, pvp, autoBots, autoNb, musicOn, musicVol, genre, menuCat, devUnlocked, devEntry, devMsg, php[myId()].god, fastWalk].join('|'); if (key === menuKey) return; menuKey = key;
   const { ctx, c, tex } = menuMesh.userData; ctx.clearRect(0, 0, c.width, c.height);
   ctx.beginPath(); ctx.roundRect(4, 4, c.width - 8, c.height - 8, 30); ctx.fillStyle = 'rgba(24,29,36,0.95)'; ctx.fill();
   ctx.strokeStyle = '#3d4654'; ctx.lineWidth = 3; ctx.stroke();
@@ -1645,7 +2031,7 @@ function drawMenu() {
     ctx.fillStyle = b.info ? '#1d2229' : on ? (b.tab ? '#5aa9ff' : '#ffd35c') : hov ? '#4a5563' : '#2e3540'; ctx.fill();
     let tx = b.x + 20;
     if (b.item) { ctx.beginPath(); ctx.roundRect(b.x + 16, b.y + b.h / 2 - 17, 34, 34, 9); ctx.fillStyle = MCOL[b.item] || '#888'; ctx.fill(); ctx.strokeStyle = on ? '#1b1f24' : '#5b6572'; ctx.lineWidth = 2; ctx.stroke(); tx = b.x + 62; }
-    ctx.fillStyle = on && !b.info ? '#14181d' : '#eef1f4'; ctx.font = `700 ${b.tab ? 26 : 29}px system-ui,sans-serif`;
+    ctx.fillStyle = on && !b.info ? '#14181d' : '#eef1f4'; ctx.font = `700 ${b.tab ? 24 : 29}px system-ui,sans-serif`;
     let lab = b.lab(); while (ctx.measureText(lab).width > b.x + b.w - tx - 12 && lab.length > 4) lab = lab.slice(0, -2) + '…';
     if (b.tab || b.info) { ctx.textAlign = 'center'; ctx.fillText(lab, b.x + b.w / 2, b.y + b.h / 2 + 2); ctx.textAlign = 'left'; } else ctx.fillText(lab, tx, b.y + b.h / 2 + 2);
   });
@@ -1694,7 +2080,7 @@ function drawLaser(show) {
 }
 
 // ================= tools =================
-const OFFS = { axe: 0.12, katana: 0.1, spear: 0.1, crowbar: 0.1, golf: 0.1, shield: 0.1, chips: 0.06, donut: 0.04, candy: 0.04, neighbor: 0.88, burger: 0.07, soda: 0.08, bat: 0.12, sword: 0.12, hammer: 0.16, pan: 0.12, bot: 0.88, dummy: 0.88, crate: 0.31, bigcrate: 0.61, barrel: 0.46, ball: 0.36, bigball: 1.01, plank: 0.05, pin: 0.26, cone: 0.26 };
+const OFFS = { gun: 0.1, axe: 0.12, katana: 0.1, spear: 0.1, crowbar: 0.1, golf: 0.1, shield: 0.1, pizza: 0.03, coffee: 0.08, chips: 0.06, donut: 0.04, candy: 0.04, neighbor: 0.88, burger: 0.07, soda: 0.08, bat: 0.12, sword: 0.12, hammer: 0.16, pan: 0.12, bot: 0.88, dummy: 0.88, crate: 0.31, bigcrate: 0.61, barrel: 0.46, ball: 0.36, bigball: 1.01, plank: 0.05, pin: 0.26, cone: 0.26 };
 function spawnAt(point, normal) {
   const kind = MENU[sel]; camera.getWorldPosition(tv);
   const dx = point.x - tv.x, dz = point.z - tv.z, yaw = Math.atan2(-dx, -dz);
@@ -1741,8 +2127,11 @@ function updateBeamPlayer(dt) {
   bp.sendT -= dt; if (bp.sendT <= 0) { bp.sendT = 1 / 30; send({ t: 'yank', p: [r3(bp.p.x), r3(bp.p.y), r3(bp.p.z)] }); }
   if (!(conn && conn.open)) { beamPlayer = null; beaming = false; handR.userData.closed = false; }
 }
+function handGun(s) { const o = isHost() ? grabs[myId()][s]?.o : guestHold[s]?.o; return !!(o && K[o.kind].gun); }
+let fireCD = { l: 0, r: 0 };
+function fireGun(s) { const now = performance.now() / 1000; if (now - fireCD[s] < 0.16) return; fireCD[s] = now; if (isHost()) hostFire('h', s); else send({ t: 'fire', s }); }
 function toolUp() {
-  if (beamPlayer) { const bp = beamPlayer, v = bp.v.clone(); if (v.length() > 22) v.setLength(22); send({ t: 'yank', rel: 1, p: [r3(bp.p.x), r3(bp.p.y), r3(bp.p.z)], v: [r3(v.x), r3(v.y), r3(v.z)] }); beamPlayer = null; beaming = false; handR.userData.closed = false; return; } if (beaming) { beaming = false; grabRelease('r'); } if (trigHold.r) { trigHold.r = false; grabRelease('r'); } }
+  if (beamPlayer) { const bp = beamPlayer, v = bp.v.clone(); if (v.length() > 22) v.setLength(22); send({ t: 'yank', rel: 1, p: [r3(bp.p.x), r3(bp.p.y), r3(bp.p.z)], v: [r3(v.x), r3(v.y), r3(v.z)] }); beamPlayer = null; beaming = false; handR.userData.closed = false; return; } if (beaming) { beaming = false; grabRelease('r'); } if (trigHold.r) { trigHold.r = false; if (!handGun('r')) grabRelease('r'); } }
 function beamAdjust(d) {
   if (!beaming) return;
   if (beamPlayer) { beamPlayer.d = THREE.MathUtils.clamp(beamPlayer.d + d, 1, 30); return; }
@@ -1755,18 +2144,79 @@ const prevBtn = {};
 function edge(key, cur) { const p = prevBtn[key]; prevBtn[key] = cur; return cur && !p ? 1 : !cur && p ? -1 : 0; }
 let snapLatch = false;
 function snapTurn(a) { camera.getWorldPosition(tv); rig.rotation.y += a; rig.updateMatrixWorld(true); camera.getWorldPosition(tv2); rig.position.x += tv.x - tv2.x; rig.position.z += tv.z - tv2.z; }
+let fastWalk = false;
 function walk(x, y, dt) {
+  if (fastWalk) dt *= 2.5;
   camera.getWorldDirection(tv); tv.y = 0; if (tv.lengthSq() < 1e-6) return; tv.normalize();
   rig.position.addScaledVector(tv, -y * 3 * dt).add(tv2.set(-tv.z, 0, tv.x).multiplyScalar(x * 3 * dt));
 }
+const myBack = { bl: null, br: null };
+let stowTipShown = false;
+function backZone(p) {
+  const q = bodyYawQ('h'); if (!q) return null; let best = null, bd = 0.3;
+  for (const slot of ['bl', 'br']) { _bz.set(slot === 'bl' ? -0.2 : 0.2, -0.12, 0.14).applyQuaternion(q).add(_bp); const d = _bz.distanceTo(p); if (d < bd) { bd = d; best = slot; } }
+  return best;
+}
+function heldBy_(s) { return isHost() ? grabs[myId()][s]?.o : guestHold[s]?.o; }
+function stow(s, slot, o) {
+  handOf(s).userData.closed = false; trigHold[s] = false; myBack[slot] = o;
+  if (isHost()) hostStow('h', s, slot); else { send({ t: 'stow', s, slot }); guestHold[s] = null; }
+  haptic(s, 0.45, 40); tone(320, 220, 0.08, 'square', 0.08);
+}
+let phoneHand = null;
+const phone = (() => {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.145, 0.012), std({ color: 0x15171b })); g.add(body);
+  const c = document.createElement('canvas'); c.width = 128; c.height = 256; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.064, 0.13), new THREE.MeshBasicMaterial({ map: tex })); scr.position.z = 0.0065; g.add(scr);
+  g.userData = { c, tex, key: '' }; scene.add(g); return g;
+})();
+function drawPhone() {
+  const busy = policeOut(), key = phoneHand + '|' + busy; if (phone.userData.key === key) return; phone.userData.key = key;
+  const { c, tex } = phone.userData, x = c.getContext('2d'); x.fillStyle = '#0d1b2a'; x.fillRect(0, 0, 128, 256);
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.font = '700 18px system-ui,sans-serif'; x.fillText('POLICE', 64, 30);
+  x.beginPath(); x.arc(64, 120, 42, 0, Math.PI * 2); x.fillStyle = busy ? '#6b7480' : '#2fbf63'; x.fill();
+  x.fillStyle = '#fff'; x.font = '800 30px system-ui,sans-serif'; x.fillText(busy ? '...' : 'CALL', 64, 121);
+  x.font = '600 15px system-ui,sans-serif'; x.fillStyle = '#cfd6de';
+  x.fillText(busy ? 'Police are busy' : phoneHand ? 'Pull trigger' : 'Grab to use', 64, 200); x.fillText(busy ? 'try again later' : phoneHand ? 'to call' : '', 64, 222);
+  tex.needsUpdate = true;
+}
+function holsterPoint(out) { const q = bodyYawQ('h'); if (!q) return null; return out.set(-0.21, -0.72, 0.02).applyQuaternion(q).add(_bp); }
+const _hol = new V3();
+function placePhone() {
+  if (phoneHand) return;
+  const q = bodyYawQ('h'); if (!q || !holsterPoint(_hol)) return;
+  phone.position.copy(_hol); phone.quaternion.copy(q).multiply(_sq.setFromAxisAngle(UP, Math.PI / 2)).multiply(_xq.setFromAxisAngle(_xAxis, -0.25));
+  phone.visible = !renderer.xr.isPresenting || true;
+}
+function takePhone(s) { phoneHand = s; const h = handOf(s); h.add(phone); phone.position.set(0, 0.02, -0.07); phone.quaternion.setFromEuler(new THREE.Euler(-1.0, 0, 0)); h.userData.closed = true; haptic(s, 0.4, 30); }
+function holsterPhone() { if (!phoneHand) return; handOf(phoneHand).userData.closed = false; phoneHand = null; scene.add(phone); tone(400, 300, 0.06, 'sine', 0.1); }
+function phoneCall() { if (policeOut()) { setBanner('Police are already on a call', 2); tone(200, 150, 0.2, 'square', 0.08); return; } tone(880, 880, 0.1, 'sine', 0.15); tone(880, 880, 0.1, 'sine', 0.15, 0.2); if (isHost()) callPolice('h'); else send({ t: 'police' }); }
 function grabPress(s) {
-  const h = handOf(s); h.getWorldPosition(tv); let o = nearestGrabbable(tv), pull = false; h.userData.closed = true;
+  const h = handOf(s); h.getWorldPosition(tv);
+  const hs = nearSign(tv, 0.6); if (hs >= 0) { doHome('claim', hs); haptic(s, 0.5); return; }
+  if (!trigHold[s] && !phoneHand && !heldBy_(s) && holsterPoint(_hol) && _hol.distanceTo(tv) < 0.22) { takePhone(s); return; }
+  const zone = renderer.xr.isPresenting && !heldBy_(s) ? backZone(tv) : null;
+  if (zone && myBack[zone] && idMap.has(myBack[zone].id)) {   // draw a weapon from your back
+    const o = myBack[zone]; myBack[zone] = null; h.userData.closed = true; haptic(s, 0.5, 40); tone(220, 380, 0.08, 'square', 0.08);
+    if (isHost()) hostDraw('h', s, zone); else { send({ t: 'draw', s, slot: zone }); makeGuestHold(s, o, true); }
+    return;
+  }
+  let o = nearestGrabbable(tv), pull = false; h.userData.closed = true;
   if (!o && renderer.xr.isPresenting) { o = pullTarget(s); pull = !!o; }
   if (!o) return;
   haptic(s, pull ? 0.6 : 0.4);
   if (isHost()) startGrab('h', s, o, true, pull); else { send({ t: 'grab', s, id: o.id, pull: pull ? 1 : 0 }); makeGuestHold(s, o, true, pull); }
+  if (K[o.kind].s === 'wpn' && !stowTipShown && renderer.xr.isPresenting) { stowTipShown = true; setBanner('Tip: let go over your shoulder to stow it on your back', 4); }
 }
-function grabRelease(s) { handOf(s).userData.closed = false; if (isHost()) endGrab('h', s); else { send({ t: 'rel', s }); guestHold[s] = null; } }
+function grabRelease(s) {
+  if (phoneHand === s) { holsterPhone(); return; }
+  const held = heldBy_(s);
+  if (held && K[held.kind].s === 'wpn' && renderer.xr.isPresenting) {   // let go over your shoulder = stow it on your back
+    handOf(s).getWorldPosition(tv); const zone = backZone(tv);
+    if (zone && !myBack[zone]) { stow(s, zone, held); return; }
+  }
+  handOf(s).userData.closed = false; if (isHost()) endGrab('h', s); else { send({ t: 'rel', s }); guestHold[s] = null; } }
 function carButton() { closeMenu(); camera.getWorldPosition(tv); if (isHost()) enterOrExit('h', tv.clone()); else send({ t: 'enter' }); }
 function gravButton() { if (isHost()) toggleGravity(); else send({ t: 'grav' }); }
 function undoButton() { if (isHost()) undo('h'); else send({ t: 'undo' }); }
@@ -1781,15 +2231,15 @@ function vrInput(dt, inCar) {
     const b = i => !!gp.buttons[i]?.pressed, val = i => gp.buttons[i]?.value || 0;
     const x = gp.axes[2] || 0, y = gp.axes[3] || 0;
     const busy = s === 'r' && beaming;
-    const ge = edge(s + 'grip', b(1)); if (!busy) { if (ge > 0 && !inCar) grabPress(s); else if (ge < 0 && !trigHold[s]) grabRelease(s); }
+    const ge = edge(s + 'grip', b(1)); if (!busy) { if (ge > 0 && !inCar) { if (handGun(s)) grabRelease(s); else grabPress(s); } else if (ge < 0 && !trigHold[s] && !handGun(s)) grabRelease(s); }
     if (s === 'l') {
       mx = Math.abs(x) > 0.12 ? x : 0; my = Math.abs(y) > 0.12 ? y : 0; brk = val(0); sprint = b(3);
-      const lt = edge('LT', val(0) > 0.5); if (!inCar && !menuOpen) { if (lt > 0) { trigHold.l = true; grabPress('l'); } else if (lt < 0 && trigHold.l) { trigHold.l = false; grabRelease('l'); } }
+      const lt = edge('LT', val(0) > 0.5); if (phoneHand === 'l') { if (lt > 0) phoneCall(); } else if (!inCar && !menuOpen) { if (handGun('l')) { if (lt > 0) fireGun('l'); } else if (lt > 0) { trigHold.l = true; grabPress('l'); } else if (lt < 0 && trigHold.l) { trigHold.l = false; if (!handGun('l')) grabRelease('l'); } }
       if (edge('Y', b(5)) > 0 && !inCar) toggleMenu();
       if (edge('X', b(4)) > 0) gravButton();
     } else {
       turn = x; ty = y; gas = val(0);
-      const te = edge('RT', val(0) > 0.5); if (!inCar) { if (te > 0) toolDown(); else if (te < 0) toolUp(); }
+      const te = edge('RT', val(0) > 0.5); if (phoneHand === 'r') { if (te > 0) phoneCall(); } else if (!inCar) { if (handGun('r') && !menuOpen) { if (te > 0) fireGun('r'); } else if (te > 0) toolDown(); else if (te < 0) toolUp(); }
       if (edge('A', b(4)) > 0) carButton();
       if (edge('B', b(5)) > 0 && !inCar) undoButton();
       if (edge('RS', b(3)) > 0 && !inCar) { setTool(tool === 'hands' ? lastTool : 'hands'); haptic('r', 0.25, 25); setBanner(tool === 'hands' ? 'Hands' : 'Tool: ' + TLAB[tool], 1); }
@@ -1805,6 +2255,14 @@ const keys = {};
 addEventListener('keydown', e => {
   keys[e.code] = true; if (!started || renderer.xr.isPresenting || e.repeat) return;
   if (e.code === 'KeyM' || e.code === 'Tab') { e.preventDefault(); toggleMenu(); }
+  if (e.code === 'KeyH') { camera.getWorldPosition(tv); doHome('claim', nearSign(tv, 3.5)); }
+  if (e.code === 'KeyR') {
+    const held = heldBy_('r'), free = ['br', 'bl'].find(k => !myBack[k]), full = ['br', 'bl'].find(k => myBack[k]);
+    if (held && K[held.kind].s === 'wpn' && free) { stow('r', free, held); beaming = false; }
+    else if (!held && full) { const o = myBack[full]; myBack[full] = null; if (isHost()) hostDraw('h', 'r', full); else { send({ t: 'draw', s: 'r', slot: full }); makeGuestHold('r', o, true); } }
+  }
+  if (e.code === 'KeyP') phoneCall();
+  if (e.code === 'KeyF') { if (handGun('r')) fireGun('r'); }
   if (e.code === 'KeyZ') undoButton(); if (e.code === 'KeyE') carButton(); if (e.code === 'KeyG') gravButton();
   const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code); if (n >= 0) setTool(TOOLS[n]);
 });
@@ -1862,7 +2320,7 @@ function handleRide(ride, dt) {
 }
 let lastRideObj = null, lastSeat = 'd', lastCarPos = null;
 function clampPlayer() {
-  camera.getWorldPosition(tv); const lim = 170;
+  camera.getWorldPosition(tv); const lim = 300;
   if (Math.abs(tv.x) > lim) rig.position.x -= tv.x - Math.sign(tv.x) * lim;
   if (Math.abs(tv.z) > lim) rig.position.z -= tv.z - Math.sign(tv.z) * lim;
 }
@@ -1889,7 +2347,7 @@ function netTick(dt, ride) {
     if (x.car) { const w = []; for (const wm of x.car.wheels) w.push(r3(wm.position.x), r3(wm.position.y), r3(wm.position.z), r3(wm.quaternion.x), r3(wm.quaternion.y), r3(wm.quaternion.z), r3(wm.quaternion.w)); c.push([...base, ...w, SEATCODE[x.car.seats.d], SEATCODE[x.car.seats.p]]); }
     else { base.splice(1, 0, KL.indexOf(x.kind)); base.push(x.frozen ? 1 : 0); if (x.npc) { base.push(Math.round(x.npc.hp), Math.round(x.npc.punch * 100) / 100, Math.round(x.npc.spd * 10) / 10, x.npc.flash > 0 ? 1 : 0, Math.round((x.npc.getP || 0) * 100) / 100, x.npc.getDir || 1); if (x.rag) for (const p of x.rag.parts) { const P = p.body.position, R = p.body.quaternion; base.push(r3(P.x), r3(P.y), r3(P.z), r3(R.x), r3(R.y), r3(R.z), r3(R.w)); } } o.push(base); }
   }
-  send({ t: 'state', o, c, gv: moon ? 1 : 0, hp: [php.h.hp, php.g.hp], ko: [php.h.ko > 0 ? 1 : 0, php.g.ko > 0 ? 1 : 0], k: [kos.h, kos.g], pvp: pvp ? 1 : 0, ab: autoBots ? 1 : 0, an: autoNb ? 1 : 0 });
+  send({ t: 'state', o, c, gv: moon ? 1 : 0, hp: [php.h.hp, php.g.hp], ko: [php.h.ko > 0 ? 1 : 0, php.g.ko > 0 ? 1 : 0], k: [kos.h, kos.g], pvp: pvp ? 1 : 0, ab: autoBots ? 1 : 0, an: autoNb ? 1 : 0, hm: homes.map(h => [h.owner === 'h' ? 1 : h.owner === 'g' ? 2 : 0, h.locked ? 1 : 0]) });
 }
 function onData(m) {
   if (!m || typeof m !== 'object') return;
@@ -1910,6 +2368,12 @@ function onData(m) {
     else if (m.t === 'pvp') togglePvp();
     else if (m.t === 'auto') toggleAuto(m.k === 'bots' ? 'bots' : 'nb');
     else if (m.t === 'eat' && (m.s === 'l' || m.s === 'r')) eatFood('g', grabs.g[m.s]?.o);
+    else if (m.t === 'fire' && (m.s === 'l' || m.s === 'r')) hostFire('g', m.s);
+    else if (m.t === 'god') php.g.god = !!m.on;
+    else if (m.t === 'police') callPolice('g');
+    else if (m.t === 'stow' && (m.s === 'l' || m.s === 'r') && (m.slot === 'bl' || m.slot === 'br')) hostStow('g', m.s, m.slot);
+    else if (m.t === 'draw' && (m.s === 'l' || m.s === 'r') && (m.slot === 'bl' || m.slot === 'br')) hostDraw('g', m.s, m.slot);
+    else if (m.t === 'home' && ['claim', 'unclaim', 'lock'].includes(m.a)) homeAction('g', m.a, (+m.h) | 0);
     else if (m.t === 'fall') hurtPlayer('g', THREE.MathUtils.clamp(+m.a || 0, 0, 45), _gp.set(0, 0, 0), null);
     else if (m.t === 'rel' && (m.s === 'l' || m.s === 'r')) endGrab('g', m.s);
     else if (m.t === 'spawn' && MENU.includes(m.k)) spawnKind(m.k, new V3(+m.p[0] || 0, +m.p[1] || 0.5, +m.p[2] || 0), +m.y || 0, 'g');
@@ -1947,13 +2411,14 @@ function onData(m) {
     for (const o of [...objs]) if (!seen.has(o.id)) removeObj(o);
     moon = !!m.gv;
     if (m.hp) { php.h.hp = m.hp[0]; php.g.hp = m.hp[1]; php.h.ko = m.ko[0]; php.g.ko = m.ko[1]; kos.h = m.k[0]; kos.g = m.k[1]; pvp = !!m.pvp; autoBots = !!m.ab; autoNb = !!m.an; }
+    if (Array.isArray(m.hm)) m.hm.forEach((v, i) => { const h = homes[i]; if (!h) return; const own = [null, 'h', 'g'][v[0]] || null, lk = !!v[1]; if (h.owner !== own || h.locked !== lk) { h.owner = own; h.locked = lk; applyDoor(i); } });
   }
 }
 function guestInterp(dt) {
   const k = 1 - Math.exp(-18 * dt);
   for (const o of objs) {
     o.mesh.position.lerp(o.tp, k); o.mesh.quaternion.slerp(o.tq, k);
-    if (o.car) for (let i = 0; i < 4; i++) { o.car.wheels[i].position.lerp(o.car.wt[i].p, k); o.car.wheels[i].quaternion.slerp(o.car.wt[i].q, k); }
+    if (o.car) for (let i = 0; i < 4; i++) { const w = o.car.wheels[i]; w.position.lerp(o.car.wt[i].p, k); w.quaternion.slerp(o.car.wt[i].q, k); const fy = groundAt(w.position.x, w.position.z, w.position.y + 0.6) + JEEP.wheelR; if (w.position.y < fy) w.position.y = fy; }
     if (o.ragVis) for (const p of o.ragVis) { p.mesh.position.lerp(p.tp, k); p.mesh.quaternion.slerp(p.tq, k); }
   }
 }
@@ -1995,6 +2460,7 @@ function updateNpcVisuals(dt) {
       u.legs[0].rotation.x = sw; u.legs[1].rotation.x = -sw; u.arms[0].rotation.x = -sw * 0.6;
       u.arms[1].rotation.x = n.punch > 0 ? -1.6 * n.punch : sw * 0.6;
     }
+    if (u.lights) { const on = Math.floor(performance.now() / 220) % 2 === 0 && n.hp > 0; u.lights[0].material.color.setHex(on ? 0xff2020 : 0x330808); u.lights[1].material.color.setHex(on ? 0x101030 : 0x2050ff); }
     if (u.bot) u.visorMat.emissiveIntensity = n.hp <= 0 ? 0 : (n.flash > 0 ? 3 : 1.2);
     if (!isHost()) n.flash = (n.flash || 0) - dt;
     o.bar.visible = n.hp > 0 && n.hp < n.max;
@@ -2013,7 +2479,7 @@ function hostRoom() {
     c.on('open', () => setBanner('Partner joined', 3));
     c.on('data', onData);
     c.on('close', () => {
-      conn = null; av.tgt = null; carInput.g = null; grabs.g.l = grabs.g.r = null;
+      conn = null; av.tgt = null; carInput.g = null; grabs.g.l = grabs.g.r = grabs.g.bl = grabs.g.br = null;
       for (const o of objs) if (o.car) { if (o.car.seats.d === 'g') o.car.seats.d = null; if (o.car.seats.p === 'g') o.car.seats.p = null; }
       setBanner('Partner left', 3);
     });
@@ -2092,14 +2558,20 @@ function frame() {
       const h = handOf(s), u = h.userData; h.getWorldPosition(tv);
       const near = !u.closed && !ride && nearestGrabbable(tv);
       const canPull = !u.closed && !near && !ride && xr && pullTarget(s);
-      u.ringM.color.setHex(u.closed ? 0xffffff : near ? 0xf2c230 : canPull ? 0x4fd8ff : u.accent); u.palm.scale.z = u.closed ? 0.8 : 1.15;
+      const nearPhone = !phoneHand && !heldBy_(s) && holsterPoint(_hol) && _hol.distanceTo(tv) < 0.22;
+      const bz = xr && !ride ? backZone(tv) : null, held = heldBy_(s);
+      const backCue = bz ? (held && K[held.kind].s === 'wpn' && !myBack[bz] ? 0x7ee08a : !held && myBack[bz] ? 0xf2c230 : 0) : 0;
+      u.ringM.color.setHex((nearPhone ? 0xb07cff : 0) || backCue || (u.closed ? 0xffffff : near ? 0xf2c230 : canPull ? 0x4fd8ff : u.accent)); u.palm.scale.z = u.closed ? 0.8 : 1.15;
     }
+    placePhone(); drawPhone();
+    for (let i = 0; i < homes.length; i++) drawHomeSign(i);
     updateBeamPlayer(dt); netTick(dt, ride); drawWrist(!!ride);
   }
   camera.getWorldPosition(tv);
   sun.position.set(tv.x + 30, 60, tv.z + 20); sun.target.position.set(tv.x, 0, tv.z);
   if (bannerT > 0) { bannerT -= dt; banner.visible = true; banner.lookAt(tv); banner.material.opacity = Math.min(1, bannerT * 2); } else banner.visible = false;
   for (const c of clouds) { c.position.x += dt * 0.8; if (c.position.x > 230) c.position.x = -230; }
+  fadeShots(dt);
   renderer.render(scene, camera);
 }
 const seenErr = new Set();
